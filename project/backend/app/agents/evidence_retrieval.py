@@ -24,6 +24,13 @@ from app.schemas.verification import Claim
 
 logger = logging.getLogger(__name__)
 
+ROLE_ALIASES = {
+    "user": "customer_service",
+    "systems_engineer": "manager",
+    "hr": "finance",
+    "admin": "manager",
+}
+
 
 def _as_claim(item) -> Claim:
     """Accept Claim objects or plain dicts (for example after JSON serialisation)."""
@@ -33,7 +40,8 @@ def _as_claim(item) -> Claim:
 def _role_of(user) -> str | None:
     if user is None:
         return None
-    return user.get("role") if isinstance(user, dict) else getattr(user, "role", None)
+    role = user.get("role") if isinstance(user, dict) else getattr(user, "role", None)
+    return ROLE_ALIASES.get(role, role)
 
 
 def run(state: dict, retriever: HybridRetriever | None = None) -> dict:

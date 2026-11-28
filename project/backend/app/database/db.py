@@ -56,6 +56,7 @@ CREATE INDEX IF NOT EXISTS idx_user_sessions_expiry ON user_sessions(expires_at)
 
 CREATE TABLE IF NOT EXISTS verification_runs (
     run_id       TEXT PRIMARY KEY,
+    user_id      INTEGER REFERENCES users(id),
     created_at   TEXT NOT NULL,
     completed_at TEXT,
     mode         TEXT NOT NULL CHECK (mode IN {_in(MODES)}),
@@ -66,6 +67,8 @@ CREATE TABLE IF NOT EXISTS verification_runs (
     action       TEXT CHECK (action IN {_in(ACTIONS)}),
     risk_level   TEXT CHECK (risk_level IN {_in(RISK_LEVELS)}),
     status       TEXT NOT NULL DEFAULT 'running' CHECK (status IN {_in(RUN_STATUSES)}),
+    current_stage TEXT NOT NULL DEFAULT 'intake',
+    progress      INTEGER NOT NULL DEFAULT 0,
     latency_ms   INTEGER,
     llm_calls    INTEGER,
     cost_usd     REAL
@@ -190,6 +193,13 @@ def init_db(conn: sqlite3.Connection) -> None:
             conn.execute(f"ALTER TABLE users ADD COLUMN {_USER_ROLE_COLUMN}")
         if "role" in columns:
             conn.execute("ALTER TABLE users DROP COLUMN role")
+        run_columns = {column["name"] for column in conn.execute("PRAGMA table_info(verification_runs)")}
+        if "user_id" not in run_columns:
+            conn.execute("ALTER TABLE verification_runs ADD COLUMN user_id INTEGER REFERENCES users(id)")
+        if "current_stage" not in run_columns:
+            conn.execute("ALTER TABLE verification_runs ADD COLUMN current_stage TEXT NOT NULL DEFAULT 'intake'")
+        if "progress" not in run_columns:
+            conn.execute("ALTER TABLE verification_runs ADD COLUMN progress INTEGER NOT NULL DEFAULT 0")
 
 
 def get_db() -> Iterator[sqlite3.Connection]:
@@ -213,16 +223,30 @@ def start_run(
     question: str | None = None,
     draft_answer: str | None = None,
     run_id: str | None = None,
+    user_id: int | None = None,
 ) -> str:
     """Create the run row at intake. Events and claims need this row to exist first (foreign key)."""
     run_id = run_id or new_run_id()
     with conn:  # commits on success, rolls back on error
         conn.execute(
-            "INSERT INTO verification_runs (run_id, created_at, mode, user_role, question, draft_answer, status) "
-            "VALUES (?, ?, ?, ?, ?, ?, 'running')",
-            (run_id, utc_now(), mode, user_role, question, draft_answer),
+            "INSERT INTO verification_runs (run_id, user_id, created_at, mode, user_role, question, draft_answer, status) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, 'running')",
+            (run_id, user_id, utc_now(), mode, user_role, question, draft_answer),
         )
     return run_id
+
+
+def update_run_stage(conn: sqlite3.Connection, run_id: str, stage: str, progress: int) -> None:
+    with conn:
+        conn.execute(
+            "UPDATE verification_runs SET current_stage = ?, progress = ? WHERE run_id = ?",
+            (stage, max(0, min(100, progress)), run_id),
+        )
+
+
+def update_run_draft(conn: sqlite3.Connection, run_id: str, draft_answer: str) -> None:
+    with conn:
+        conn.execute("UPDATE verification_runs SET draft_answer = ? WHERE run_id = ?", (draft_answer, run_id))
 
 
 def finish_run(
@@ -239,7 +263,7 @@ def finish_run(
     """Record the policy decision and the measured latency and cost."""
     with conn:
         cur = conn.execute(
-            "UPDATE verification_runs SET completed_at = ?, status = 'completed', action = ?, final_answer = ?, "
+            "UPDATE verification_runs SET completed_at = ?, status = 'completed', current_stage = 'completed', progress = 100, action = ?, final_answer = ?, "
             "risk_level = ?, latency_ms = ?, llm_calls = ?, cost_usd = ? WHERE run_id = ?",
             (
                 utc_now(),
@@ -290,6 +314,14 @@ def list_runs(
     sql += " ORDER BY created_at DESC, rowid DESC LIMIT ?"
     params.append(limit)
     return [dict(r) for r in conn.execute(sql, params)]
+
+
+def list_user_runs(conn: sqlite3.Connection, user_id: int, limit: int = 50) -> list[dict]:
+    rows = conn.execute(
+        "SELECT * FROM verification_runs WHERE user_id = ? ORDER BY created_at DESC, rowid DESC LIMIT ?",
+        (user_id, limit),
+    )
+    return [dict(row) for row in rows]
 
 
 def action_counts(conn: sqlite3.Connection) -> dict[str, int]:

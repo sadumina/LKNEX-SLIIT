@@ -61,3 +61,12 @@ class WorkflowResultResponse(BaseModel):
     security: SecuritySummaryResponse
     latency_ms: int
     llm_calls: int
+
+
+class ChatRequest(BaseModel):
+    question: str = Field(min_length=1, max_length=4000)
+
+
+class ChatAcceptedResponse(BaseModel):
+    run_id: str
+    status: Literal["running"] = "running"

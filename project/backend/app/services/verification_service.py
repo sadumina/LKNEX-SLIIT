@@ -45,6 +45,8 @@ class VerificationService:
         mode: str = "multi_agent",
         claim_llm=None,
         retriever=None,
+        run_id: str | None = None,
+        user_id: int | None = None,
     ) -> WorkflowResultResponse:
         """Run extraction, retrieval, verification, security, and policy routing."""
         extraction = claim_extraction.run(
@@ -52,6 +54,8 @@ class VerificationService:
             llm=claim_llm,
         )
         claims = extraction["claims"]
+        if run_id:
+            db.update_run_stage(self.connection, run_id, "evidence_retrieval", 35)
         retrieved = evidence_retrieval.run(
             {"claims": claims, "user": {"role": user_role}},
             retriever=retriever,
@@ -74,6 +78,8 @@ class VerificationService:
             claims=claims,
             evidence_chunks=evidence_chunks,
             mode=mode,
+            run_id=run_id,
+            user_id=user_id,
         )
 
     def verify_prepared(
@@ -85,17 +91,24 @@ class VerificationService:
         claims: list[Claim],
         evidence_chunks: list[EvidenceChunk],
         mode: str = "multi_agent",
+        run_id: str | None = None,
+        user_id: int | None = None,
     ) -> WorkflowResultResponse:
         """Verify a response after upstream claim extraction and retrieval."""
         started = time.perf_counter()
         llm_calls_before = len(get_call_log())
-        run_id = db.start_run(
-            self.connection,
-            mode=mode,
-            user_role=user_role,
-            question=question,
-            draft_answer=draft_answer,
-        )
+        if run_id is None:
+            run_id = db.start_run(
+                self.connection,
+                mode=mode,
+                user_role=user_role,
+                question=question,
+                draft_answer=draft_answer,
+                user_id=user_id,
+            )
+        else:
+            db.update_run_draft(self.connection, run_id, draft_answer)
+        db.update_run_stage(self.connection, run_id, "verification", 55)
         db.log_event(
             self.connection,
             run_id,
