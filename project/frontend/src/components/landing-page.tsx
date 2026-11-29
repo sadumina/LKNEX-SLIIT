@@ -6,9 +6,10 @@ import {
   ShieldCheck,
 } from "lucide-react"
 import { ArchitectureBeam } from "@/components/architecture-beam"
-import { MarketingBrand, MarketingNavbar } from "@/components/marketing-navbar"
+import { MarketingNavbar } from "@/components/marketing-navbar"
 import { RippleGrid } from "@/components/ui/ripple-grid"
 import { TechnologyLogoLoop } from "@/components/technology-logo-loop"
+import { BrandMark } from "@/components/brand-mark"
 
 const supportingCapabilities = [
   { icon: Fingerprint, title: "Role-aware access", description: "Identity and record scope are checked before any sensitive context is retrieved.", tone: "violet" },
@@ -39,7 +40,7 @@ function CapabilityPreview({ tone }: { tone: (typeof supportingCapabilities)[num
 }
 
 function Brand() {
-  return <MarketingBrand />
+  return <Link href="/" className="inline-flex items-center gap-3" aria-label="AEGIS AI home"><span className="grid size-12 place-items-center overflow-hidden rounded-xl bg-white"><BrandMark className="size-12" /></span><span><span className="block text-xl font-bold tracking-[-0.04em] text-white">AEGIS <span className="text-violet-400">AI</span></span><span className="mt-0.5 block font-mono text-[7px] font-bold uppercase tracking-[0.18em] text-cyan-400">Verified intelligence platform</span></span></Link>
 }
 
 function SecuritySection() {
@@ -231,14 +232,14 @@ export function LandingPage() {
             </div>
           </div>
 
-          <div className="grid gap-10 py-12 sm:grid-cols-2 lg:grid-cols-[1.45fr_0.8fr_0.8fr_1fr]">
-            <div className="max-w-sm"><div className="brightness-0 invert"><Brand /></div><p className="mt-4 text-sm leading-6 text-slate-400">Verified organizational intelligence with access controls, evidence-backed answers, and traceable decisions.</p><div className="mt-5 inline-flex items-center gap-2 text-xs font-medium text-emerald-400"><span className="size-1.5 rounded-full bg-emerald-400 shadow-[0_0_0_4px_rgba(52,211,153,0.1)]" /> All systems operational</div></div>
-            <div><p className="text-xs font-semibold uppercase tracking-[0.14em] text-slate-500">Platform</p><nav className="mt-4 flex flex-col gap-3 text-sm text-slate-400"><a href="#platform" className="transition hover:text-white">Capabilities</a><a href="#workflow" className="transition hover:text-white">Architecture</a><a href="#security" className="transition hover:text-white">Security</a></nav></div>
-            <div><p className="text-xs font-semibold uppercase tracking-[0.14em] text-slate-500">Workspace</p><nav className="mt-4 flex flex-col gap-3 text-sm text-slate-400"><Link href="/workspace" className="transition hover:text-white">Employee workspace</Link><Link href="/systems/orchestration" className="transition hover:text-white">Agent orchestration</Link><Link href="/login" className="transition hover:text-white">Account access</Link></nav></div>
-            <div><p className="text-xs font-semibold uppercase tracking-[0.14em] text-slate-500">Built with</p><div className="mt-4 flex flex-wrap gap-2">{["Next.js", "FastAPI", "LangGraph", "ChromaDB", "SQLite"].map((technology) => <span key={technology} className="rounded-md border border-white/10 bg-white/[0.04] px-2.5 py-1.5 text-[11px] font-medium text-slate-400">{technology}</span>)}</div></div>
+          <div className="grid gap-10 py-12 sm:grid-cols-2 lg:grid-cols-[1.4fr_0.72fr_0.78fr_0.9fr]">
+            <div className="max-w-sm"><Brand /><p className="mt-5 text-sm leading-6 text-slate-400">Secure, role-aware employee intelligence powered by authorized evidence, multi-agent verification, and deterministic policy controls.</p><div className="mt-5 grid grid-cols-2 gap-px border border-white/10 bg-white/10"><div className="bg-slate-950 px-3 py-2.5"><p className="font-mono text-[7px] uppercase text-slate-600">Service</p><p className="mt-1 flex items-center gap-2 text-[10px] font-semibold text-emerald-400"><span className="size-1.5 rounded-full bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.8)]" />Operational</p></div><div className="bg-slate-950 px-3 py-2.5"><p className="font-mono text-[7px] uppercase text-slate-600">Policy</p><p className="mt-1 text-[10px] font-semibold text-violet-300">Default deny</p></div></div></div>
+            <div><p className="font-mono text-[9px] font-bold uppercase tracking-[0.16em] text-slate-500">Platform</p><nav className="mt-5 flex flex-col gap-3 text-sm text-slate-400"><a href="#platform" className="transition hover:text-cyan-300">Capabilities</a><a href="#workflow" className="transition hover:text-cyan-300">Architecture</a><a href="#security" className="transition hover:text-cyan-300">Security controls</a></nav></div>
+            <div><p className="font-mono text-[9px] font-bold uppercase tracking-[0.16em] text-slate-500">Workspaces</p><nav className="mt-5 flex flex-col gap-3 text-sm text-slate-400"><Link href="/workspace" className="transition hover:text-violet-300">Employee</Link><Link href="/hr/reviews" className="transition hover:text-violet-300">Human review</Link><Link href="/systems/orchestration" className="transition hover:text-violet-300">Agent operations</Link><Link href="/admin/overview" className="transition hover:text-violet-300">Administration</Link></nav></div>
+            <div><p className="font-mono text-[9px] font-bold uppercase tracking-[0.16em] text-slate-500">Core technology</p><div className="mt-5 flex flex-wrap gap-2">{["Next.js", "TypeScript", "FastAPI", "Python", "LangGraph", "ChromaDB", "SQLite", "Groq", "Gemini"].map((technology) => <span key={technology} className="border border-white/10 bg-white/[0.04] px-2.5 py-1.5 font-mono text-[9px] text-slate-400 transition hover:border-violet-400/30 hover:text-violet-300">{technology}</span>)}</div><p className="mt-5 flex items-center gap-2 text-[9px] leading-4 text-slate-500"><LockKeyhole className="size-3.5 text-emerald-400" />Authorized sources only. Every decision is recorded for audit.</p></div>
           </div>
 
-          <div className="flex flex-col gap-3 border-t border-white/10 py-5 text-xs text-slate-500 sm:flex-row sm:items-center sm:justify-between"><p>© 2026 AEGIS AI. All rights reserved.</p><p>Authorized sources only · Decisions logged for audit</p></div>
+          <div className="flex flex-col gap-3 border-t border-white/10 py-5 font-mono text-[9px] uppercase tracking-[0.08em] text-slate-600 sm:flex-row sm:items-center sm:justify-between"><p>© 2026 AEGIS AI · Secure multi-agent verification</p><div className="flex flex-wrap gap-x-4 gap-y-2"><span>Role-aware access</span><span>Evidence-backed answers</span><span>Complete traceability</span></div></div>
         </div>
       </footer>
     </main>
