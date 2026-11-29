@@ -8,6 +8,7 @@ import {
 import { ArchitectureBeam } from "@/components/architecture-beam"
 import { MarketingBrand, MarketingNavbar } from "@/components/marketing-navbar"
 import { RippleGrid } from "@/components/ui/ripple-grid"
+import { TechnologyLogoLoop } from "@/components/technology-logo-loop"
 
 const capabilities = [
   { icon: Fingerprint, title: "Identity-aware access", description: "Every request is evaluated against the user's role and record scope before sensitive context is retrieved." },
@@ -83,7 +84,7 @@ export function LandingPage() {
         </div>
       </section>
 
-      <section className="border-y border-slate-200 bg-slate-950 text-white"><div className="mx-auto grid max-w-7xl gap-6 px-5 py-7 text-sm sm:grid-cols-3 sm:px-8"><div className="flex items-center gap-3"><Check className="size-4 text-emerald-400" /><span><strong>Default-deny</strong> access policy</span></div><div className="flex items-center gap-3"><Check className="size-4 text-emerald-400" /><span><strong>Claim-level</strong> factual verification</span></div><div className="flex items-center gap-3"><Check className="size-4 text-emerald-400" /><span><strong>End-to-end</strong> decision traceability</span></div></div></section>
+      <TechnologyLogoLoop />
 
       <section id="platform" className="mx-auto max-w-7xl px-5 py-24 sm:px-8 sm:py-32">
         <div className="max-w-2xl"><p className="text-sm font-semibold uppercase tracking-[0.16em] text-primary">One trusted platform</p><h2 className="mt-4 text-4xl font-bold tracking-[-0.035em] sm:text-5xl">Confidence built into every response.</h2><p className="mt-5 text-lg leading-8 text-slate-600">AEGIS combines access control, verified evidence, and security assessment so your teams can move quickly without losing control.</p></div>

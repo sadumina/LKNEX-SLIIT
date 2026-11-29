@@ -162,3 +162,62 @@
   .landing-rise { animation: none; }
   .animated-beam { animation: none; stroke-dasharray: none; }
 }
+
+.technology-loop {
+  width: 100%;
+  overflow: hidden;
+}
+
+.technology-loop-track {
+  display: flex;
+  width: max-content;
+  animation: technology-loop-scroll 42s linear infinite;
+}
+
+.technology-loop:hover .technology-loop-track {
+  animation-play-state: paused;
+}
+
+.technology-loop-list {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 2.75rem;
+  padding: 0 2.75rem 0 0;
+  list-style: none;
+}
+
+.technology-loop-item {
+  display: flex;
+  min-width: 3rem;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  font-size: 2.5rem;
+  opacity: 0.82;
+  transition: transform 220ms ease, opacity 220ms ease;
+}
+
+.technology-loop-item:hover {
+  transform: scale(1.12);
+  opacity: 1;
+}
+
+@keyframes technology-loop-scroll {
+  to { transform: translateX(-25%); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .technology-loop-track {
+    animation: none;
+    transform: none;
+  }
+
+  .technology-loop-item {
+    transition: none;
+  }
+
+  .technology-loop {
+    overflow-x: auto;
+  }
+}
