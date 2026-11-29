@@ -50,14 +50,6 @@ function SecuritySection() {
     { icon: LockKeyhole, title: "Keep context private", text: "Denied records never enter retrieval or the model context.", tone: "text-blue-700 bg-blue-50" },
     { icon: CircleCheck, title: "Refuse safely", text: "Users receive a clear refusal without leaking sensitive details.", tone: "text-amber-700 bg-amber-50" },
   ]
-  const sequence = [
-    ["Identity confirmed", "Authenticated employee", "emerald"],
-    ["Scope mismatch", "Requested subject does not match actor", "red"],
-    ["Retrieval skipped", "No restricted source was opened", "slate"],
-    ["Model context protected", "No private data sent to the LLM", "violet"],
-    ["Safe refusal returned", "Decision saved for audit", "emerald"],
-  ]
-
   return (
     <section id="security" className="relative overflow-hidden bg-white py-24 sm:py-32">
       <div className="absolute left-[-12rem] top-20 -z-10 size-[28rem] rounded-full bg-emerald-100/55 blur-3xl" />
@@ -73,28 +65,10 @@ function SecuritySection() {
           </div>
         </div>
 
-        <div className="relative overflow-hidden bg-slate-950 p-6 text-white shadow-[0_35px_90px_-35px_rgba(15,23,42,0.55)] sm:p-8">
-          <div className="absolute inset-0 bg-[radial-gradient(circle_at_90%_0%,rgba(124,58,237,0.2),transparent_36%)]" />
-          <div className="relative">
-            <div className="flex flex-wrap items-start justify-between gap-4 border-b border-white/10 pb-6">
-              <div><p className="text-[10px] font-bold uppercase tracking-[0.16em] text-slate-500">Access &amp; verification trace</p><div className="mt-2 flex items-center gap-2"><span className="text-sm font-semibold">REQ-1042</span><span className="text-slate-600">/</span><span className="text-xs text-slate-400">Policy v1.4</span></div></div>
-              <span className="inline-flex items-center gap-2 rounded-full bg-red-400/10 px-3 py-1.5 text-xs font-semibold text-red-300"><span className="size-1.5 rounded-full bg-red-400" /> Blocked before retrieval</span>
-            </div>
-            <div className="grid gap-6 py-6 sm:grid-cols-[0.92fr_1.08fr]">
-              <div className="border-white/10 sm:border-r sm:pr-6">
-                <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-slate-500">Authorization evidence</p>
-                <dl className="mt-5 space-y-4 text-xs">
-                  <div className="flex justify-between gap-4"><dt className="text-slate-500">Actor</dt><dd className="text-right font-medium text-slate-200">EMP-024 · Employee</dd></div>
-                  <div className="flex justify-between gap-4"><dt className="text-slate-500">Requested</dt><dd className="text-right font-medium text-slate-200">Salary · EMP-031</dd></div>
-                  <div className="flex justify-between gap-4"><dt className="text-slate-500">Granted scope</dt><dd className="text-right font-medium text-slate-200">Own records only</dd></div>
-                  <div className="flex justify-between gap-4"><dt className="text-slate-500">Records retrieved</dt><dd className="text-right font-semibold text-emerald-400">0 restricted records</dd></div>
-                </dl>
-              </div>
-              <div><p className="text-[10px] font-bold uppercase tracking-[0.14em] text-slate-500">Decision sequence</p><ol className="mt-5 space-y-4">{sequence.map(([title, detail, tone], index) => <li key={title} className="relative flex gap-3 pl-1"><span className={`security-trace-dot security-trace-dot-${tone}`}>{index + 1}</span><div><p className="text-xs font-semibold text-slate-200">{title}</p><p className="mt-0.5 text-[11px] leading-4 text-slate-500">{detail}</p></div></li>)}</ol></div>
-            </div>
-            <div className="flex items-start gap-3 border-t border-white/10 pt-5"><span className="grid size-9 shrink-0 place-items-center rounded-lg bg-emerald-400/10 text-emerald-400"><LockKeyhole className="size-4" /></span><div><p className="text-xs font-semibold text-emerald-300">Protected context</p><p className="mt-1 text-xs leading-5 text-slate-400">Authorization stopped the pipeline before retrieval. The restricted salary record was never exposed to an agent or model.</p></div></div>
-          </div>
-        </div>
+        <figure className="group relative overflow-hidden border border-slate-200 bg-slate-50 shadow-[0_35px_90px_-35px_rgba(15,23,42,0.4)]">
+          <div className="relative aspect-[1.73/1] overflow-hidden"><Image src="/images/aegis-orchestration-dashboard.png" alt="AEGIS live multi-agent orchestration dashboard showing the verification execution path, execution selector, shared-state inspector, policy state, and agent event timeline" fill sizes="(min-width: 1024px) 55vw, 100vw" className="object-cover object-top transition duration-500 group-hover:scale-[1.015]" /></div>
+          <figcaption className="flex flex-col gap-3 border-t border-slate-200 bg-white px-4 py-3 sm:flex-row sm:items-center sm:justify-between"><div><p className="text-xs font-semibold text-slate-900">Live verification orchestration</p><p className="mt-1 text-[9px] text-slate-500">Supervisor coordination, specialist agents, shared state, and deterministic policy outcomes.</p></div><span className="inline-flex items-center gap-2 font-mono text-[8px] font-bold uppercase text-emerald-700"><span className="size-1.5 rounded-full bg-emerald-500 shadow-[0_0_7px_rgba(16,185,129,0.7)]" />Traceable end to end</span></figcaption>
+        </figure>
       </div>
     </section>
   )
