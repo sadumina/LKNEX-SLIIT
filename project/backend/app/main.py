@@ -1,4 +1,4 @@
-
+import os
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
@@ -11,12 +11,14 @@ from app.api.routes.chat import router as chat_router
 from app.api.routes.verify import router as verify_router
 from app.api.routes.reviews import router as reviews_router
 
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     conn = db.connect()
     db.init_db(conn)
     conn.close()
     yield
+
 
 app = FastAPI(
     title="AEGIS AI API",
@@ -25,32 +27,34 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
-# Allow the Next.js frontend to communicate with FastAPI
+# Local dev + deployed frontend (extra origins can come from an env var)
+allowed_origins = [
+    "http://localhost:3000",
+    "https://lknex-sliit-production.up.railway.app",
+]
+extra = os.getenv("CORS_ORIGINS", "")
+allowed_origins += [o.strip().rstrip("/") for o in extra.split(",") if o.strip()]
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:3000"],
+    allow_origins=allowed_origins,
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
 )
 
+
 @app.get("/")
 def root():
-    return {
-        "message": "Welcome to AEGIS AI API",
-        "status": "running"
-    }
+    return {"message": "Welcome to AEGIS AI API", "status": "running"}
+
 
 @app.get("/api/health")
 def health_check():
-    return {
-        "status": "healthy",
-        "project": "AEGIS AI"
-    }
+    return {"status": "healthy", "project": "AEGIS AI"}
 
 
-app.router.include_router(verify_router)
-
+app.include_router(verify_router)
 app.include_router(audit_router)
 app.include_router(auth_router)
 app.include_router(chat_router)
