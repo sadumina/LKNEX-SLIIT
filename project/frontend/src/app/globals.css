@@ -181,6 +181,55 @@
 .capability-amber { color: rgb(180 83 9); }
 .capability-emerald { color: rgb(4 120 87); }
 
+.verification-stage {
+  position: relative;
+  border: 1px solid;
+  border-radius: 1rem;
+  padding: 1rem;
+  box-shadow: 0 8px 22px -18px rgb(15 23 42 / 0.45);
+  backdrop-filter: blur(8px);
+  transition: transform 220ms ease, box-shadow 220ms ease;
+}
+
+.verification-stage:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 14px 28px -20px rgb(15 23 42 / 0.5);
+}
+
+.verification-stage::before {
+  position: absolute;
+  inset: 0.3rem 1rem auto;
+  height: 2px;
+  border-radius: 999px;
+  content: "";
+  opacity: 0.7;
+}
+
+.verification-stage-violet { border-color: rgb(221 214 254); background: linear-gradient(145deg, rgb(250 245 255 / 0.96), rgb(255 255 255 / 0.92)); }
+.verification-stage-blue { border-color: rgb(191 219 254); background: linear-gradient(145deg, rgb(239 246 255 / 0.96), rgb(255 255 255 / 0.92)); }
+.verification-stage-amber { border-color: rgb(253 230 138); background: linear-gradient(145deg, rgb(255 251 235 / 0.96), rgb(255 255 255 / 0.92)); }
+.verification-stage-emerald { border-color: rgb(167 243 208); background: linear-gradient(145deg, rgb(236 253 245 / 0.96), rgb(255 255 255 / 0.92)); }
+.verification-stage-violet::before { background: rgb(124 58 237); }
+.verification-stage-blue::before { background: rgb(37 99 235); }
+.verification-stage-amber::before { background: rgb(217 119 6); }
+.verification-stage-emerald::before { background: rgb(5 150 105); }
+
+.verification-step {
+  display: grid;
+  width: 1.75rem;
+  height: 1.75rem;
+  place-items: center;
+  border-radius: 0.5rem;
+  font-size: 0.625rem;
+  font-weight: 800;
+}
+
+.verification-step-violet { background: rgb(237 233 254); color: rgb(109 40 217); }
+.verification-step-blue { background: rgb(219 234 254); color: rgb(29 78 216); }
+.verification-step-amber { background: rgb(254 243 199); color: rgb(180 83 9); }
+.verification-step-emerald { background: rgb(209 250 229); color: rgb(4 120 87); }
+.verification-stage-arrow { margin-right: -1.65rem; color: rgb(148 163 184); }
+
 .technology-loop {
   width: 100%;
   overflow: hidden;

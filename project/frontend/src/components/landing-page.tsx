@@ -17,6 +17,27 @@ const supportingCapabilities = [
   { icon: GitBranch, title: "Complete traceability", description: "Every agent handoff, verdict and policy decision is recorded for audit.", tone: "emerald" },
 ] as const
 
+function CapabilityPreview({ tone }: { tone: (typeof supportingCapabilities)[number]["tone"] }) {
+  if (tone === "violet") return (
+    <div className="mt-auto grid grid-cols-3 gap-2 pt-5 text-center text-[10px] font-semibold">
+      <span className="rounded-lg border border-violet-100 bg-violet-50 px-2 py-2 text-violet-700">Employee</span><span className="rounded-lg border border-slate-200 bg-slate-50 px-2 py-2 text-slate-600">Manager</span><span className="rounded-lg border border-slate-200 bg-slate-50 px-2 py-2 text-slate-600">Admin</span>
+    </div>
+  )
+  if (tone === "blue") return (
+    <div className="mt-auto space-y-2 pt-5 text-[10px] font-medium">
+      <div className="flex items-center justify-between rounded-lg bg-blue-50 px-3 py-2 text-blue-700"><span>HR record · EMP-024</span><span>[1]</span></div><div className="flex items-center justify-between rounded-lg bg-slate-50 px-3 py-2 text-slate-500"><span>Leave policy · v2.4</span><span>[2]</span></div>
+    </div>
+  )
+  if (tone === "amber") return (
+    <div className="mt-auto pt-5"><div className="flex items-center justify-between text-[10px] font-semibold"><span className="text-slate-500">Risk assessment</span><span className="text-emerald-700">Low risk</span></div><div className="mt-2 flex gap-1.5">{[0, 1, 2, 3, 4].map((item) => <span key={item} className={`h-1.5 flex-1 rounded-full ${item === 0 ? 'bg-emerald-500' : 'bg-slate-100'}`} />)}</div><p className="mt-2 text-[10px] text-slate-400">No injection or disclosure detected</p></div>
+  )
+  return (
+    <div className="mt-auto flex items-center gap-1.5 pt-5" aria-label="Completed audit stages">
+      {['Auth', 'Retrieve', 'Verify', 'Decide'].map((item, index) => <div key={item} className="flex min-w-0 flex-1 items-center gap-1.5"><span className="grid size-5 shrink-0 place-items-center rounded-full bg-emerald-100 text-[9px] font-bold text-emerald-700">{index + 1}</span>{index < 3 && <span className="h-px flex-1 bg-emerald-200" />}</div>)}
+    </div>
+  )
+}
+
 function Brand() {
   return <MarketingBrand />
 }
@@ -93,8 +114,8 @@ export function LandingPage() {
             <p className="mt-5 max-w-2xl text-lg leading-8 text-slate-600">Access control, authorized evidence, factual verification and security assessment work together before an answer is released.</p>
           </div>
 
-          <div className="mt-14 grid gap-5 lg:grid-cols-[1.2fr_0.8fr]">
-            <article className="relative overflow-hidden rounded-3xl border border-violet-200/70 bg-gradient-to-br from-violet-50 via-white to-blue-50 p-6 shadow-[0_24px_70px_-38px_rgba(91,33,182,0.35)] sm:p-8">
+          <div className="mt-14 grid gap-5 md:grid-cols-2 lg:grid-cols-4 lg:auto-rows-[220px]">
+            <article className="relative overflow-hidden rounded-3xl border border-violet-200/70 bg-gradient-to-br from-violet-50 via-white to-blue-50 p-6 shadow-[0_24px_70px_-38px_rgba(91,33,182,0.35)] md:col-span-2 sm:p-8 lg:row-span-2">
               <div className="absolute right-0 top-0 size-64 translate-x-1/3 -translate-y-1/3 rounded-full bg-violet-200/40 blur-3xl" />
               <div className="relative flex items-start justify-between gap-6">
                 <div><span className="inline-flex items-center gap-2 rounded-full bg-white px-3 py-1.5 text-[11px] font-bold uppercase tracking-[0.1em] text-violet-700 shadow-sm ring-1 ring-violet-100"><BadgeCheck className="size-3.5" /> Core verification</span><h3 className="mt-5 text-2xl font-bold tracking-[-0.03em] text-slate-950 sm:text-3xl">Every claim earns its answer.</h3><p className="mt-3 max-w-xl text-sm leading-6 text-slate-600">AEGIS breaks a response into atomic claims, compares each one with current authorized evidence, and releases only policy-approved results.</p></div>
@@ -108,9 +129,9 @@ export function LandingPage() {
                   { step: "03", label: "Security", detail: "Assessed", color: "amber" },
                   { step: "04", label: "Decision", detail: "Approved", color: "emerald" },
                 ].map((item, index) => (
-                  <div key={item.step} className="relative rounded-2xl border border-white/90 bg-white/85 p-4 shadow-sm backdrop-blur">
-                    <div className="flex items-center justify-between"><span className="text-[10px] font-bold text-slate-400">{item.step}</span>{index < 3 && <ArrowRight className="hidden size-3.5 -translate-x-[-1.4rem] text-slate-300 sm:block" />}</div>
-                    <p className="mt-5 text-sm font-semibold text-slate-900">{item.label}</p><p className={`mt-1 text-[11px] font-medium capability-${item.color}`}>{item.detail}</p>
+                  <div key={item.step} className={`verification-stage verification-stage-${item.color}`}>
+                    <div className="flex items-center justify-between"><span className={`verification-step verification-step-${item.color}`}>{item.step}</span>{index < 3 && <ArrowRight className="verification-stage-arrow hidden size-3.5 sm:block" />}</div>
+                    <p className="mt-5 text-sm font-semibold text-slate-900">{item.label}</p><p className={`mt-1 text-[11px] font-semibold capability-${item.color}`}>{item.detail}</p>
                   </div>
                 ))}
               </div>
@@ -121,19 +142,11 @@ export function LandingPage() {
               </div>
             </article>
 
-            <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-1">
-              {supportingCapabilities.slice(0, 2).map(({ icon: Icon, title, description, tone }) => (
-                <article key={title} className="group rounded-3xl border border-slate-200 bg-white p-6 transition duration-300 hover:-translate-y-1 hover:border-violet-200 hover:shadow-xl hover:shadow-slate-900/5">
-                  <span className={`capability-icon capability-icon-${tone}`}><Icon className="size-5" /></span><h3 className="mt-5 text-lg font-semibold tracking-[-0.02em] text-slate-950">{title}</h3><p className="mt-2 text-sm leading-6 text-slate-600">{description}</p>
-                </article>
-              ))}
-            </div>
-          </div>
-
-          <div className="mt-5 grid gap-5 md:grid-cols-2">
-            {supportingCapabilities.slice(2).map(({ icon: Icon, title, description, tone }) => (
-              <article key={title} className="group flex flex-col rounded-3xl border border-slate-200 bg-white p-6 transition duration-300 hover:-translate-y-1 hover:border-violet-200 hover:shadow-xl hover:shadow-slate-900/5 sm:flex-row sm:items-center sm:gap-5">
-                <span className={`capability-icon capability-icon-${tone}`}><Icon className="size-5" /></span><div><h3 className="mt-5 text-lg font-semibold tracking-[-0.02em] text-slate-950 sm:mt-0">{title}</h3><p className="mt-2 text-sm leading-6 text-slate-600">{description}</p></div>
+            {supportingCapabilities.map(({ icon: Icon, title, description, tone }) => (
+              <article key={title} className="group relative flex min-h-[220px] flex-col overflow-hidden rounded-3xl border border-slate-200 bg-white p-5 transition duration-300 hover:-translate-y-1 hover:border-violet-200 hover:shadow-xl hover:shadow-slate-900/5 lg:min-h-0">
+                <div className="absolute -right-12 -top-12 size-32 rounded-full bg-slate-50 transition group-hover:bg-violet-50/70" />
+                <div className="relative flex items-start gap-3"><span className={`capability-icon capability-icon-${tone}`}><Icon className="size-5" /></span><div><h3 className="text-base font-semibold tracking-[-0.02em] text-slate-950">{title}</h3><p className="mt-1.5 text-xs leading-5 text-slate-500">{description}</p></div></div>
+                <CapabilityPreview tone={tone} />
               </article>
             ))}
           </div>
