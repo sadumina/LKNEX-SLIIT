@@ -40,8 +40,8 @@ const fragment = `
     vec2 cells = vec2(19.0, 13.0);
     vec2 grid = abs(fract(uv * cells) - 0.5);
     float line = 1.0 - smoothstep(0.455, 0.5, max(grid.x, grid.y));
-    float node = 1.0 - smoothstep(0.055, 0.13, length(grid));
-    float pattern = max(line * 0.26, node);
+    float rippleLight = 0.72 + wave * 0.28;
+    float pattern = line * rippleLight;
 
     float edge = smoothstep(0.0, 0.16, uv.x) * smoothstep(0.0, 0.16, 1.0 - uv.x);
     edge *= smoothstep(0.0, 0.12, uv.y) * smoothstep(0.0, 0.12, 1.0 - uv.y);
@@ -77,7 +77,7 @@ export function RippleGrid({ className }: { className?: string }) {
       depthWrite: false,
       uniforms: {
         uTime: { value: 0 },
-        uOpacity: { value: 0.34 },
+        uOpacity: { value: 0.16 },
         uMouse: { value: [0.58, 0.48] },
         uResolution: { value: [1, 1] },
       },

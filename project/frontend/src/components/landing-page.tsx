@@ -29,9 +29,9 @@ export function LandingPage() {
 
       <section className="relative isolate pt-17">
         <div className="absolute inset-0 -z-20 bg-[radial-gradient(circle_at_68%_42%,rgba(124,58,237,0.13),transparent_32%),linear-gradient(135deg,#fff_10%,#faf7ff_52%,#f0f7ff_100%)]" />
+        <div className="absolute inset-0 -z-10 overflow-hidden opacity-75"><RippleGrid /></div>
         <div className="mx-auto max-w-[1440px] px-5 pb-8 pt-8 sm:px-8 sm:pt-10 lg:px-10 lg:py-8">
           <div className="relative grid min-h-[680px] items-center gap-5 overflow-hidden px-6 py-10 sm:px-10 lg:grid-cols-[0.86fr_1.34fr_0.72fr] lg:px-12 lg:py-5 xl:min-h-[720px]">
-            <div className="absolute inset-0 -z-10 opacity-70"><RippleGrid /></div>
             <div className="pointer-events-none absolute left-[52%] top-1/2 -z-10 h-[82%] w-[42%] -translate-x-1/2 -translate-y-1/2 rounded-full bg-[radial-gradient(ellipse_at_center,rgba(139,92,246,0.22)_0%,rgba(96,165,250,0.11)_42%,transparent_72%)] blur-2xl" />
 
             <div className="relative z-10 max-w-xl py-4 landing-rise">
