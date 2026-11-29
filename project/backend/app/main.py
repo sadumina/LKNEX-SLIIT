@@ -30,7 +30,7 @@ app = FastAPI(
 # Local dev + deployed frontend (extra origins can come from an env var)
 allowed_origins = [
     "http://localhost:3000",
-    "https://lknex-sliit-production.up.railway.app",
+    "https://lknex-sliit-production.up.railway.app/",
 ]
 extra = os.getenv("CORS_ORIGINS", "")
 allowed_origins += [o.strip().rstrip("/") for o in extra.split(",") if o.strip()]
