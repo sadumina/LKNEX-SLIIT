@@ -1,21 +1,25 @@
 "use client"
+import Link from "next/link"
 import { useMemo, useState } from "react"
 import { format } from "date-fns"
 import { ColumnDef, flexRender, getCoreRowModel, getFilteredRowModel, getPaginationRowModel, getSortedRowModel, SortingState, useReactTable } from "@tanstack/react-table"
 import { ArrowUpDown, ChevronLeft, ChevronRight, Search } from "lucide-react"
 import { Run } from "@/lib/api"
+import { useAuth } from "@/components/auth-provider"
 
 export function TechnicalRunsTable({ runs, demo = false }: { runs: Run[]; demo?: boolean }) {
+  const { account } = useAuth()
+  const canInspect = account?.role === "admin" || account?.role === "systems_engineer"
   const [sorting, setSorting] = useState<SortingState>([]); const [filter, setFilter] = useState("")
   const columns = useMemo<ColumnDef<Run>[]>(() => [
-    { accessorKey: "run_id", header: "Run ID", cell: ({ row }) => <span className="font-mono text-[10px] text-violet-700">{row.original.run_id.slice(0, 16)}</span> },
+    { accessorKey: "run_id", header: "Run ID", cell: ({ row }) => canInspect ? <Link href={`/systems/runs/${encodeURIComponent(row.original.run_id)}`} className="font-mono text-[10px] text-violet-700 underline-offset-4 hover:underline">{row.original.run_id.slice(0, 16)}</Link> : <span className="font-mono text-[10px] text-violet-700">{row.original.run_id.slice(0, 16)}</span> },
     { accessorKey: "created_at", header: "Received", cell: ({ row }) => <span className="font-mono text-[10px] text-slate-500">{format(new Date(row.original.created_at), "MMM dd · HH:mm")}</span> },
     { accessorKey: "question", header: "Request", cell: ({ row }) => <span className="block max-w-sm truncate text-xs font-medium text-slate-800">{row.original.question ?? "Untitled request"}</span> },
     { accessorKey: "current_stage", header: "Stage", cell: ({ row }) => <span className="font-mono text-[10px] text-slate-600">{row.original.current_stage ?? row.original.status}</span> },
     { accessorKey: "action", header: "Decision", cell: ({ row }) => { const value = row.original.action ?? row.original.status; return <span className={`px-2 py-1 text-[9px] font-bold uppercase ${value === "approve" ? "bg-emerald-50 text-emerald-700" : value === "block" ? "bg-red-50 text-red-700" : "bg-violet-50 text-violet-700"}`}>{value}</span> } },
     { accessorKey: "risk_level", header: "Risk", cell: ({ row }) => <span className="text-[10px] uppercase text-slate-600">{row.original.risk_level ?? "—"}</span> },
     { accessorKey: "latency_ms", header: "Latency", cell: ({ row }) => <span className="font-mono text-[10px] text-slate-600">{row.original.latency_ms ? `${row.original.latency_ms} ms` : "—"}</span> },
-  ], [])
+  ], [canInspect])
   // TanStack Table intentionally returns mutable table functions; React Compiler skips this hook.
   // eslint-disable-next-line react-hooks/incompatible-library
   const table = useReactTable({ data: runs, columns, state: { sorting, globalFilter: filter }, onSortingChange: setSorting, onGlobalFilterChange: setFilter, getCoreRowModel: getCoreRowModel(), getSortedRowModel: getSortedRowModel(), getFilteredRowModel: getFilteredRowModel(), getPaginationRowModel: getPaginationRowModel(), initialState: { pagination: { pageSize: 8 } } })
