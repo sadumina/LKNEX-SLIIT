@@ -27,17 +27,22 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
-# Local dev + deployed frontend (extra origins can come from an env var)
+# Frontend origins allowed to call this API
 allowed_origins = [
     "http://localhost:3000",
-    "https://lknex-sliit-production.up.railway.app",
+    "https://lknex-sliit.vercel.app",
 ]
+
+# Optional extra origins via env var (comma-separated, no trailing slash)
 extra = os.getenv("CORS_ORIGINS", "")
 allowed_origins += [o.strip().rstrip("/") for o in extra.split(",") if o.strip()]
 
 app.add_middleware(
     CORSMiddleware,
     allow_origins=allowed_origins,
+    # Matches lknex-sliit.vercel.app and all preview URLs like
+    # lknex-sliit-g00myfqzy-saduminas-projects.vercel.app
+    allow_origin_regex=r"https://lknex-sliit.*\.vercel\.app",
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
