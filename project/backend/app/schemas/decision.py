@@ -3,7 +3,7 @@
 """Deterministic decision and workflow-control contracts."""
 
 from enum import Enum
-from typing import List
+from typing import List, Literal, Optional
 
 from pydantic import BaseModel, Field, model_validator
 
@@ -19,11 +19,23 @@ class FinalAction(str, Enum):
     HUMAN_REVIEW = "human_review"
 
 
+class AccessDecision(BaseModel):
+    """Pre-retrieval authorization result containing metadata only."""
+
+    allowed: bool = True
+    reason_code: Literal["allowed", "access_denied"] = "allowed"
+    resource_classification: Optional[str] = None
+    required_roles: List[str] = Field(default_factory=list)
+    restricted_records_retrieved: int = Field(default=0, ge=0)
+
+
 class PolicyDecision(BaseModel):
     """Typed output produced by the deterministic Policy Decision Engine."""
 
     action: FinalAction
     reason: str = Field(..., min_length=1)
+    reason_code: str = Field(default="policy_result", min_length=1)
+    required_roles: List[str] = Field(default_factory=list)
     requires_human_review: bool = False
 
 

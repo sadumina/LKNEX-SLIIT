@@ -12,12 +12,21 @@ class DraftAnswer(BaseModel):
 
 
 def generate_draft(question: str, user_role: str, *, retriever=None, llm=None) -> str:
+    active_retriever = retriever or evidence_retrieval.get_retriever()
+    access_decision = evidence_retrieval.assess_question_access(
+        question, user_role, active_retriever
+    )
+    if not access_decision.allowed:
+        return (
+            "You do not have access to the requested resource. "
+            "No restricted information was retrieved or shared."
+        )
     evidence = evidence_retrieval.run(
         {
             "claims": [Claim(claim_id="QUESTION", claim_text=question)],
             "user": {"role": user_role},
         },
-        retriever=retriever,
+        retriever=active_retriever,
     )["evidence"].get("QUESTION", [])
     sources = "\n\n".join(f"[{chunk.chunk_id}] {chunk.text}" for chunk in evidence)
     system = (

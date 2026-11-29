@@ -54,12 +54,32 @@ class VerificationService:
             llm=claim_llm,
         )
         claims = extraction["claims"]
+        active_retriever = retriever or evidence_retrieval.get_retriever()
+        access_decision = evidence_retrieval.assess_question_access(
+            question, user_role, active_retriever
+        )
         if run_id:
             db.update_run_stage(self.connection, run_id, "evidence_retrieval", 35)
-        retrieved = evidence_retrieval.run(
-            {"claims": claims, "user": {"role": user_role}},
-            retriever=retriever,
-        )["evidence"]
+        if access_decision.allowed:
+            retrieved = evidence_retrieval.run(
+                {"claims": claims, "user": {"role": user_role}},
+                retriever=active_retriever,
+            )["evidence"]
+        else:
+            retrieved = {claim.claim_id: [] for claim in claims}
+            if run_id:
+                db.log_event(
+                    self.connection,
+                    run_id,
+                    "authorization",
+                    "retrieval_denied",
+                    {
+                        "reason_code": access_decision.reason_code,
+                        "resource_classification": access_decision.resource_classification,
+                        "required_roles": access_decision.required_roles,
+                        "restricted_records_retrieved": 0,
+                    },
+                )
 
         # Retrieval groups chunks by claim. Downstream security and verification
         # scan a single deduplicated list while verdicts retain claim IDs.
@@ -80,6 +100,7 @@ class VerificationService:
             mode=mode,
             run_id=run_id,
             user_id=user_id,
+            access_decision=access_decision,
         )
 
     def verify_prepared(
@@ -93,6 +114,7 @@ class VerificationService:
         mode: str = "multi_agent",
         run_id: str | None = None,
         user_id: int | None = None,
+        access_decision=None,
     ) -> WorkflowResultResponse:
         """Verify a response after upstream claim extraction and retrieval."""
         started = time.perf_counter()
@@ -126,6 +148,7 @@ class VerificationService:
         )
         state["claims"] = claims
         state["evidence_chunks"] = evidence_chunks
+        state["access_decision"] = access_decision
 
         try:
             result = self.graph.invoke(state)
@@ -187,6 +210,13 @@ class VerificationService:
             {
                 "action": response.action.value,
                 "reason": response.decision_reason,
+                "reason_code": state["policy_decision"].reason_code,
+                "required_roles": state["policy_decision"].required_roles,
+                "restricted_records_retrieved": (
+                    state.get("access_decision").restricted_records_retrieved
+                    if state.get("access_decision") is not None
+                    else 0
+                ),
             },
         )
         if response.action == FinalAction.HUMAN_REVIEW:

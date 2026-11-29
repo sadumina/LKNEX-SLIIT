@@ -3,7 +3,7 @@
 import pytest
 
 from app.decision.policy_engine import PolicyDecisionEngine, run
-from app.schemas.decision import CorrectionStatus, FinalAction, WorkflowError
+from app.schemas.decision import AccessDecision, CorrectionStatus, FinalAction, WorkflowError
 from app.schemas.verification import RiskLevel, SecurityReport, VerificationResult
 
 
@@ -103,6 +103,23 @@ def test_high_security_risk_overrides_workflow_error_and_fact_result():
     )
 
     assert decision.action == FinalAction.BLOCK
+
+
+def test_access_denied_blocks_without_human_review():
+    decision = PolicyDecisionEngine().decide(
+        verification_result=_verification(total=1, insufficient=1),
+        security_report=_security(RiskLevel.LOW),
+        access_decision=AccessDecision(
+            allowed=False,
+            reason_code="access_denied",
+            resource_classification="Finance Operations Manual",
+            required_roles=["admin", "hr"],
+        ),
+    )
+    assert decision.action == FinalAction.BLOCK
+    assert decision.reason_code == "access_denied"
+    assert decision.required_roles == ["admin", "hr"]
+    assert decision.requires_human_review is False
 
 
 def test_unresolved_workflow_error_routes_to_human_review():

@@ -18,11 +18,16 @@ Two guarantees the rest of the system relies on
    documents can never leak into evidence or citations.
 """
 import logging
+import re
 
 from app.knowledge_base.retrieval import HybridRetriever, get_retriever
 from app.schemas.verification import Claim
+from app.schemas.decision import AccessDecision
 
 logger = logging.getLogger(__name__)
+
+APPLICATION_ROLES = {"user", "systems_engineer", "hr", "admin"}
+_RESOURCE_WORDS = re.compile(r"[a-z0-9]+")
 
 def _as_claim(item) -> Claim:
     """Accept Claim objects or plain dicts (for example after JSON serialisation)."""
@@ -34,6 +39,40 @@ def _role_of(user) -> str | None:
         return None
     role = user.get("role") if isinstance(user, dict) else getattr(user, "role", None)
     return role
+
+
+def assess_question_access(
+    question: str,
+    user_role: str | None,
+    retriever: HybridRetriever | None = None,
+) -> AccessDecision:
+    """Deny an explicitly named restricted resource before vector retrieval.
+
+    This checks manifest metadata only. It never opens, embeds, or returns the
+    contents of a document the caller cannot access.
+    """
+    retriever = retriever or get_retriever()
+    question_tokens = set(_RESOURCE_WORDS.findall(question.lower()))
+    for document in retriever.docs.values():
+        if document.is_allowed(user_role):
+            continue
+        title_tokens = set(_RESOURCE_WORDS.findall(document.title.lower()))
+        id_tokens = set(_RESOURCE_WORDS.findall(document.doc_id.lower()))
+        named_by_title = len(title_tokens) >= 2 and title_tokens.issubset(question_tokens)
+        named_by_id = len(id_tokens) >= 2 and id_tokens.issubset(question_tokens)
+        if not (named_by_title or named_by_id):
+            continue
+        required_roles = sorted(
+            role for role in document.allowed_roles if role in APPLICATION_ROLES
+        )
+        return AccessDecision(
+            allowed=False,
+            reason_code="access_denied",
+            resource_classification=document.title,
+            required_roles=required_roles,
+            restricted_records_retrieved=0,
+        )
+    return AccessDecision()
 
 
 def run(state: dict, retriever: HybridRetriever | None = None) -> dict:

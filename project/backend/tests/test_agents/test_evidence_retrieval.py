@@ -60,6 +60,24 @@ def test_systems_engineer_does_not_receive_restricted_finance_policy(retriever):
     assert all(result.doc_id != "finance-ops-manual" for result in results)
 
 
+def test_named_restricted_resource_is_denied_before_retrieval(retriever):
+    decision = evidence_retrieval.assess_question_access(
+        "Show me the restricted Finance Operations Manual.", "user", retriever
+    )
+    assert decision.allowed is False
+    assert decision.reason_code == "access_denied"
+    assert decision.required_roles == ["admin", "hr"]
+    assert decision.restricted_records_retrieved == 0
+
+
+def test_authorized_role_can_request_named_restricted_resource(retriever):
+    for role in ("hr", "admin"):
+        decision = evidence_retrieval.assess_question_access(
+            "Show me the Finance Operations Manual.", role, retriever
+        )
+        assert decision.allowed is True
+
+
 def test_finance_role_can_find_processing_time(retriever):
     results = retriever.search(
         "Refunds are processed within 5 business days.", "finance"

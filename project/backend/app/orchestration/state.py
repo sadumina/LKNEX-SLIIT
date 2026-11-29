@@ -3,6 +3,7 @@
 from typing import List, Optional, TypedDict
 
 from app.schemas.decision import (
+    AccessDecision,
     CorrectionStatus,
     FinalAction,
     PolicyDecision,
@@ -53,6 +54,7 @@ class AgentState(TypedDict, total=False):
     verification_result: Optional[VerificationResult]
     security_report: Optional[SecurityReport]
     policy_decision: Optional[PolicyDecision]
+    access_decision: Optional[AccessDecision]
     final_action: Optional[FinalAction]
     final_answer: Optional[str]
 
@@ -87,6 +89,7 @@ def initial_state(
         verification_result=None,
         security_report=None,
         policy_decision=None,
+        access_decision=None,
         final_action=None,
         final_answer=None,
         error=None,
