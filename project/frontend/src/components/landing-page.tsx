@@ -1,11 +1,13 @@
 import Link from "next/link"
+import Image from "next/image"
 import {
-  ArrowRight, BadgeCheck, Bot, Check, ChevronRight, CircleCheck,
+  ArrowRight, BadgeCheck, Check, ChevronRight, CircleCheck,
   Fingerprint, GitBranch, LockKeyhole, MessagesSquare, Search,
-  ShieldCheck, Sparkles, UserCheck,
+  ShieldCheck, UserCheck,
 } from "lucide-react"
 import { ArchitectureBeam } from "@/components/architecture-beam"
 import { MarketingBrand, MarketingNavbar } from "@/components/marketing-navbar"
+import { RippleGrid } from "@/components/ui/ripple-grid"
 
 const capabilities = [
   { icon: Fingerprint, title: "Identity-aware access", description: "Every request is evaluated against the user's role and record scope before sensitive context is retrieved." },
@@ -25,42 +27,58 @@ export function LandingPage() {
     <main className="min-h-screen overflow-hidden bg-white text-slate-950">
       <MarketingNavbar />
 
-      <section className="relative isolate pt-18">
-        <div className="landing-grid absolute inset-0 -z-20" />
-        <div className="absolute left-1/2 top-10 -z-10 h-[520px] w-[760px] -translate-x-1/2 rounded-full bg-violet-300/25 blur-3xl" />
-        <div className="mx-auto grid max-w-7xl items-center gap-16 px-5 py-20 sm:px-8 sm:py-28 lg:grid-cols-[1fr_0.95fr] lg:py-32">
-          <div className="max-w-2xl landing-rise">
-            <div className="mb-7 inline-flex items-center gap-2 rounded-full border border-primary/15 bg-primary/5 px-3.5 py-2 text-xs font-semibold text-primary"><Sparkles className="size-3.5" /> Verified intelligence for every team</div>
-            <h1 className="text-balance text-5xl font-bold leading-[1.04] tracking-[-0.045em] sm:text-6xl lg:text-7xl">The right answer.<br /><span className="text-primary">Only the right access.</span></h1>
-            <p className="mt-7 max-w-xl text-lg leading-8 text-slate-600 sm:text-xl">AEGIS connects your people to trusted organizational knowledge while every claim is verified, every permission is enforced, and every decision stays traceable.</p>
-            <div className="mt-9 flex flex-col gap-3 sm:flex-row">
-              <Link href="/signup" className="inline-flex h-12 items-center justify-center gap-2 rounded-xl bg-primary px-6 text-sm font-semibold text-white shadow-xl shadow-primary/20 transition hover:-translate-y-0.5 hover:bg-primary/90">Create your workspace <ArrowRight className="size-4" /></Link>
-              <a href="#workflow" className="inline-flex h-12 items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-6 text-sm font-semibold text-slate-800 shadow-sm transition hover:border-slate-300 hover:bg-slate-50">See how it works <ChevronRight className="size-4" /></a>
+      <section className="relative isolate pt-17">
+        <div className="absolute inset-0 -z-20 bg-[radial-gradient(circle_at_68%_42%,rgba(124,58,237,0.13),transparent_32%),linear-gradient(135deg,#fff_10%,#faf7ff_52%,#f0f7ff_100%)]" />
+        <div className="mx-auto max-w-[1440px] px-5 pb-8 pt-8 sm:px-8 sm:pt-10 lg:px-10 lg:py-8">
+          <div className="relative grid min-h-[680px] items-center gap-5 overflow-hidden px-6 py-10 sm:px-10 lg:grid-cols-[0.86fr_1.34fr_0.72fr] lg:px-12 lg:py-5 xl:min-h-[720px]">
+            <div className="absolute inset-0 -z-10 opacity-70"><RippleGrid /></div>
+            <div className="pointer-events-none absolute left-[52%] top-1/2 -z-10 h-[82%] w-[42%] -translate-x-1/2 -translate-y-1/2 rounded-full bg-[radial-gradient(ellipse_at_center,rgba(139,92,246,0.22)_0%,rgba(96,165,250,0.11)_42%,transparent_72%)] blur-2xl" />
+
+            <div className="relative z-10 max-w-xl py-4 landing-rise">
+              <h1 className="text-balance text-[2.9rem] font-bold leading-[0.98] tracking-[-0.055em] text-slate-950 sm:text-6xl lg:text-[4rem]">AI answers that<br /><span className="bg-gradient-to-r from-violet-700 to-blue-600 bg-clip-text text-transparent">protect your data.</span></h1>
+              <p className="mt-6 max-w-md text-base leading-7 text-slate-600">AEGIS verifies every claim, retrieves only authorized evidence, and blocks unsafe responses before they reach your team.</p>
+              <div className="mt-8 flex flex-col gap-3 sm:flex-row">
+                <Link href="/signup" className="inline-flex h-11 items-center justify-center gap-2 rounded-xl bg-slate-950 px-5 text-sm font-semibold text-white shadow-lg shadow-slate-950/15 transition hover:bg-violet-700">Get started <ArrowRight className="size-4" /></Link>
+                <a href="#workflow" className="inline-flex h-11 items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white/80 px-5 text-sm font-semibold text-slate-800 transition hover:border-violet-200 hover:text-violet-700">Explore the system <ChevronRight className="size-4" /></a>
+              </div>
+              <div className="mt-8 flex items-center gap-3">
+                <div className="flex -space-x-2" aria-hidden="true">{['CE', 'ER', 'FV', 'SA'].map((agent, index) => <span key={agent} className={`grid size-8 place-items-center rounded-full border-2 border-white text-[9px] font-bold ${index === 0 ? 'bg-violet-100 text-violet-700' : index === 1 ? 'bg-blue-100 text-blue-700' : index === 2 ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-700'}`}>{agent}</span>)}</div>
+                <div><p className="text-xs font-semibold text-slate-800">4 specialist agents + supervisor</p><p className="mt-0.5 text-[11px] text-slate-500">Working together on every response</p></div>
+              </div>
             </div>
-            <div className="mt-8 flex flex-wrap gap-x-6 gap-y-3 text-sm text-slate-500">
-              {['Role-aware by default', 'Evidence-backed answers', 'Full audit trail'].map((item) => <span key={item} className="flex items-center gap-2"><CircleCheck className="size-4 text-emerald-600" />{item}</span>)}
+
+            <div className="relative z-0 mx-auto h-[440px] w-full max-w-[620px] self-center sm:h-[560px] lg:h-[620px] xl:h-[660px]">
+              <div className="absolute left-1/2 top-1/2 -z-10 h-[78%] w-[84%] -translate-x-1/2 -translate-y-1/2 rounded-full bg-gradient-to-br from-violet-200/35 via-blue-100/20 to-transparent blur-3xl" />
+              <Image
+                src="/images/aegis-security-profile.png"
+                alt="AEGIS AI security and verification profile"
+                fill
+                priority
+                sizes="(max-width: 1024px) 80vw, 46vw"
+                className="scale-[1.04] object-contain object-center opacity-95 drop-shadow-[0_24px_32px_rgba(73,45,120,0.1)] saturate-[0.92] lg:scale-[1.1]"
+                style={{
+                  maskImage: "linear-gradient(to bottom, black 0%, black 76%, rgba(0,0,0,0.88) 84%, transparent 100%)",
+                  WebkitMaskImage: "linear-gradient(to bottom, black 0%, black 76%, rgba(0,0,0,0.88) 84%, transparent 100%)",
+                }}
+              />
+            </div>
+
+            <div className="relative z-10 flex flex-col gap-5 py-4 landing-rise landing-delay">
+              <div className="rounded-2xl border border-white/90 bg-white/88 p-4 shadow-xl shadow-violet-950/8 backdrop-blur-md">
+                <div className="flex items-center gap-3"><span className="grid size-10 place-items-center rounded-xl bg-violet-100 text-violet-700"><ShieldCheck className="size-5" /></span><div><p className="text-xs font-semibold text-slate-900">All agents active</p><p className="mt-0.5 text-[11px] text-emerald-700">Monitoring every response</p></div><span className="ml-auto size-2 rounded-full bg-emerald-500 shadow-[0_0_0_5px_rgba(16,185,129,0.12)]" /></div>
+                <div className="mt-4 space-y-2.5 text-[11px] text-slate-600">{['Verify claims against evidence', 'Detect unauthorized disclosure', 'Assess prompt-injection risk'].map((item) => <div key={item} className="flex items-center gap-2"><CircleCheck className="size-3.5 text-violet-600" />{item}</div>)}</div>
+              </div>
+              <div className="rounded-2xl border border-white/90 bg-white/88 p-5 shadow-xl shadow-blue-950/8 backdrop-blur-md">
+                <div className="flex items-start justify-between"><div><p className="text-[11px] font-semibold uppercase tracking-[0.1em] text-slate-500">System confidence</p><p className="mt-2 text-3xl font-bold tracking-[-0.05em] text-slate-950">98.7%</p></div><BadgeCheck className="size-6 text-emerald-600" /></div>
+                <div className="mt-4 h-1.5 overflow-hidden rounded-full bg-slate-100"><div className="h-full w-[98.7%] rounded-full bg-gradient-to-r from-violet-600 to-emerald-500" /></div>
+                <p className="mt-3 text-[11px] text-emerald-700">Evidence-backed and policy approved</p>
+              </div>
+              <div className="pt-3 lg:pt-8"><p className="text-3xl font-bold leading-[1.05] tracking-[-0.045em] text-slate-950">Your knowledge.<br /><span className="text-violet-700">Always protected.</span></p><p className="mt-3 text-sm text-slate-500">Verified. Authorized. Traceable.</p></div>
             </div>
           </div>
 
-          <div className="relative mx-auto w-full max-w-xl landing-rise landing-delay">
-            <div className="absolute -inset-5 -z-10 rounded-[2rem] bg-gradient-to-br from-primary/20 via-blue-200/20 to-emerald-200/30 blur-2xl" />
-            <div className="overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-2xl shadow-slate-900/10">
-              <div className="flex items-center justify-between border-b border-slate-100 px-5 py-4">
-                <div className="flex items-center gap-3"><span className="grid size-9 place-items-center rounded-lg bg-primary/10 text-primary"><Bot className="size-4" /></span><div><p className="text-sm font-semibold">AEGIS assistant</p><p className="text-xs text-slate-500">Access-aware verification</p></div></div>
-                <span className="flex items-center gap-2 rounded-full bg-emerald-50 px-3 py-1.5 text-[11px] font-semibold text-emerald-700"><span className="size-1.5 rounded-full bg-emerald-500" />Protected</span>
-              </div>
-              <div className="space-y-5 bg-slate-50/70 p-5 sm:p-6">
-                <div className="ml-auto max-w-[82%] rounded-2xl rounded-tr-sm bg-primary px-4 py-3 text-sm leading-6 text-white shadow-sm">How many annual leave days do I have remaining?</div>
-                <div className="max-w-[92%] rounded-2xl rounded-tl-sm border border-slate-200 bg-white p-4 shadow-sm">
-                  <div className="mb-3 flex items-center gap-2 text-xs font-semibold text-emerald-700"><BadgeCheck className="size-4" /> VERIFIED ANSWER</div>
-                  <p className="font-semibold text-slate-900">You have 12 days of annual leave remaining.</p>
-                  <p className="mt-2 text-sm leading-6 text-slate-600">Your annual allowance is 20 days, and you have used 8 days.</p>
-                  <div className="mt-4 flex flex-wrap gap-2 text-[11px] font-medium"><span className="rounded-md bg-blue-50 px-2.5 py-1.5 text-blue-700">[1] Your HR record</span><span className="rounded-md bg-emerald-50 px-2.5 py-1.5 text-emerald-700">Access allowed</span></div>
-                </div>
-                <div className="rounded-xl border border-slate-200 bg-white p-3.5"><div className="flex items-center justify-between text-xs"><span className="font-semibold text-slate-700">Verification trace</span><span className="text-emerald-700">Completed in 1.18s</span></div><div className="mt-3 flex items-center gap-1.5">{['Identity', 'Retrieve', 'Verify', 'Secure', 'Release'].map((step) => <span key={step} className="h-1.5 flex-1 rounded-full bg-emerald-500" title={step} />)}</div></div>
-              </div>
-            </div>
-            <div className="absolute -bottom-5 -left-5 hidden items-center gap-3 rounded-xl border border-slate-200 bg-white p-3 pr-5 shadow-xl sm:flex"><span className="grid size-9 place-items-center rounded-lg bg-emerald-50 text-emerald-700"><LockKeyhole className="size-4" /></span><div><p className="text-xs font-semibold">Private by design</p><p className="text-[11px] text-slate-500">Only permitted records retrieved</p></div></div>
+          <div className="mx-auto mt-6 flex w-full max-w-4xl flex-wrap items-center justify-center gap-x-8 gap-y-3 text-[11px] font-semibold uppercase tracking-[0.12em] text-slate-400">
+            <span className="text-slate-500">Built with trusted infrastructure</span><span>SQLite</span><span>ChromaDB</span><span>Groq</span><span>Gemini</span><span>LangGraph</span>
           </div>
         </div>
       </section>
