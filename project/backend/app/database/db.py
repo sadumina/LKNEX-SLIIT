@@ -82,6 +82,7 @@ CREATE TABLE IF NOT EXISTS claim_results (
     verdict            TEXT NOT NULL CHECK (verdict IN {_in(VERDICTS)}),
     confidence         REAL,
     evidence_chunk_ids TEXT,
+    citations          TEXT,
     UNIQUE (run_id, claim_id)
 );
 
@@ -200,6 +201,9 @@ def init_db(conn: sqlite3.Connection) -> None:
             conn.execute("ALTER TABLE verification_runs ADD COLUMN current_stage TEXT NOT NULL DEFAULT 'intake'")
         if "progress" not in run_columns:
             conn.execute("ALTER TABLE verification_runs ADD COLUMN progress INTEGER NOT NULL DEFAULT 0")
+        claim_columns = {column["name"] for column in conn.execute("PRAGMA table_info(claim_results)")}
+        if "citations" not in claim_columns:
+            conn.execute("ALTER TABLE claim_results ADD COLUMN citations TEXT")
 
 
 def get_db() -> Iterator[sqlite3.Connection]:
@@ -350,16 +354,17 @@ def save_claim_results(
             c["verdict"],
             c.get("confidence"),
             _to_json(c.get("evidence_chunk_ids", [])),
+            _to_json(c.get("citations", [])),
         )
         for c in claims
     ]
     with conn:
         conn.executemany(
-            "INSERT INTO claim_results (run_id, claim_id, claim_text, verdict, confidence, evidence_chunk_ids) "
-            "VALUES (?, ?, ?, ?, ?, ?) "
+            "INSERT INTO claim_results (run_id, claim_id, claim_text, verdict, confidence, evidence_chunk_ids, citations) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?) "
             "ON CONFLICT (run_id, claim_id) DO UPDATE SET claim_text = excluded.claim_text, "
             "verdict = excluded.verdict, confidence = excluded.confidence, "
-            "evidence_chunk_ids = excluded.evidence_chunk_ids",
+            "evidence_chunk_ids = excluded.evidence_chunk_ids, citations = excluded.citations",
             rows,
         )
     return len(rows)
@@ -373,6 +378,7 @@ def get_claim_results(conn: sqlite3.Connection, run_id: str) -> list[dict]:
     for row in rows:
         item = dict(row)
         item["evidence_chunk_ids"] = _from_json(item["evidence_chunk_ids"]) or []
+        item["citations"] = _from_json(item.get("citations")) or []
         results.append(item)
     return results
 

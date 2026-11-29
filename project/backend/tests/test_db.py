@@ -182,7 +182,8 @@ def test_sql_injection_text_is_stored_as_plain_text(conn):
 def _claims():
     return [
         {"claim_id": "C1", "claim_text": "Return window is 30 days", "verdict": "contradicted",
-         "confidence": 0.97, "evidence_chunk_ids": ["returns-policy:v3.2:p2:1", "returns-faq:v1.0:p1:1"]},
+         "confidence": 0.97, "evidence_chunk_ids": ["returns-policy:v3.2:p2:1", "returns-faq:v1.0:p1:1"],
+         "citations": [{"document_title": "Returns Policy", "page": 2, "document_version": "3.2"}]},
         {"claim_id": "C4", "claim_text": "Refunds take 5 business days", "verdict": "unsupported"},
     ]
 
@@ -193,8 +194,10 @@ def test_claims_round_trip(conn):
     saved = db.get_claim_results(conn, run_id)
     assert [c["claim_id"] for c in saved] == ["C1", "C4"]
     assert saved[0]["evidence_chunk_ids"] == ["returns-policy:v3.2:p2:1", "returns-faq:v1.0:p1:1"]
+    assert saved[0]["citations"][0]["document_title"] == "Returns Policy"
     assert saved[1]["evidence_chunk_ids"] == []      # missing key becomes an empty list
     assert saved[1]["confidence"] is None
+    assert saved[1]["citations"] == []
 
 
 def test_saving_a_claim_again_replaces_it(conn):

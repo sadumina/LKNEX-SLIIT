@@ -179,6 +179,20 @@ class VerificationService:
                     "evidence_chunk_ids": [
                         source.chunk_id for source in verdict.source_references
                     ],
+                    "citations": [
+                        {
+                            "chunk_id": source.chunk_id,
+                            "document_id": source.document_id,
+                            "document_title": source.doc_title,
+                            "section_id": source.section_id,
+                            "page": source.page,
+                            "document_version": source.document_version,
+                            "document_status": source.document_status,
+                            "effective_date": source.effective_date,
+                            "excerpt": source.text,
+                        }
+                        for source in verdict.source_references
+                    ],
                 }
             )
         db.save_claim_results(self.connection, response.run_id, rows)
@@ -200,7 +214,18 @@ class VerificationService:
             response.run_id,
             "security_assessment",
             "security_completed",
-            {"risk": security.overall_risk.value, "findings": len(security.findings)},
+            {
+                "risk": security.overall_risk.value,
+                "findings": [
+                    {
+                        "type": finding.finding_type.value,
+                        "severity": finding.severity.value,
+                        "rule_id": finding.rule_id,
+                        "description": finding.description,
+                    }
+                    for finding in security.findings
+                ],
+            },
         )
         db.log_event(
             self.connection,
@@ -262,6 +287,10 @@ class VerificationService:
                     section_id=source.section_id,
                     page=source.page,
                     document_version=source.document_version,
+                    document_title=source.doc_title,
+                    document_status=source.document_status,
+                    effective_date=source.effective_date,
+                    excerpt=source.text,
                 )
                 for source in verdict.source_references
             ]

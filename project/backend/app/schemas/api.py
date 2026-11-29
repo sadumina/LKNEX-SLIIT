@@ -26,6 +26,10 @@ class CitationResponse(BaseModel):
     section_id: Optional[str] = None
     page: int
     document_version: str
+    document_title: Optional[str] = None
+    document_status: str
+    effective_date: Optional[str] = None
+    excerpt: str
 
 
 class ClaimDecisionResponse(BaseModel):
