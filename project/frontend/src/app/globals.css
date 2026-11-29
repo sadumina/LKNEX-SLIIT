@@ -252,6 +252,22 @@
 .architecture-outcome-block { border-color: rgb(254 202 202); background: rgb(254 242 242 / 0.92); color: rgb(185 28 28); }
 .architecture-outcome-review { border-color: rgb(253 230 138); background: rgb(255 251 235 / 0.92); color: rgb(180 83 9); }
 
+.security-trace-dot {
+  display: grid;
+  width: 1.5rem;
+  height: 1.5rem;
+  flex: none;
+  place-items: center;
+  border-radius: 9999px;
+  font-size: 0.625rem;
+  font-weight: 800;
+}
+
+.security-trace-dot-emerald { background: rgb(16 185 129 / 0.14); color: rgb(110 231 183); }
+.security-trace-dot-red { background: rgb(248 113 113 / 0.14); color: rgb(252 165 165); }
+.security-trace-dot-slate { background: rgb(148 163 184 / 0.12); color: rgb(203 213 225); }
+.security-trace-dot-violet { background: rgb(139 92 246 / 0.16); color: rgb(196 181 253); }
+
 .technology-loop {
   width: 100%;
   overflow: hidden;

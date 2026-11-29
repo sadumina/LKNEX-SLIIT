@@ -42,6 +42,63 @@ function Brand() {
   return <MarketingBrand />
 }
 
+function SecuritySection() {
+  const safeguards = [
+    { icon: Fingerprint, title: "Authorize first", text: "Role and record scope are checked before any source is opened.", tone: "text-violet-700 bg-violet-50" },
+    { icon: ShieldCheck, title: "Assess every response", text: "Injection, disclosure, and unsafe-output risks are evaluated.", tone: "text-emerald-700 bg-emerald-50" },
+    { icon: LockKeyhole, title: "Keep context private", text: "Denied records never enter retrieval or the model context.", tone: "text-blue-700 bg-blue-50" },
+    { icon: CircleCheck, title: "Refuse safely", text: "Users receive a clear refusal without leaking sensitive details.", tone: "text-amber-700 bg-amber-50" },
+  ]
+  const sequence = [
+    ["Identity confirmed", "Authenticated employee", "emerald"],
+    ["Scope mismatch", "Requested subject does not match actor", "red"],
+    ["Retrieval skipped", "No restricted source was opened", "slate"],
+    ["Model context protected", "No private data sent to the LLM", "violet"],
+    ["Safe refusal returned", "Decision saved for audit", "emerald"],
+  ]
+
+  return (
+    <section id="security" className="relative overflow-hidden bg-white py-24 sm:py-32">
+      <div className="absolute left-[-12rem] top-20 -z-10 size-[28rem] rounded-full bg-emerald-100/55 blur-3xl" />
+      <div className="mx-auto grid max-w-7xl items-center gap-16 px-5 sm:px-8 lg:grid-cols-[0.9fr_1.1fr]">
+        <div>
+          <p className="flex items-center gap-2 text-xs font-bold uppercase tracking-[0.18em] text-emerald-700"><ShieldCheck className="size-4" /> Security by design</p>
+          <h2 className="mt-5 max-w-xl text-balance text-4xl font-bold tracking-[-0.04em] text-slate-950 sm:text-5xl">Sensitive data never reaches the wrong user.</h2>
+          <p className="mt-5 max-w-xl text-lg leading-8 text-slate-600">AEGIS authorizes the request before retrieval, assesses the response for threats, and records every decision in an explainable trace.</p>
+          <div className="mt-10 grid gap-x-7 gap-y-8 sm:grid-cols-2">
+            {safeguards.map(({ icon: Icon, title, text, tone }) => (
+              <div key={title} className="flex gap-4"><span className={`grid size-10 shrink-0 place-items-center rounded-xl ${tone}`}><Icon className="size-5" /></span><div><h3 className="text-sm font-semibold text-slate-950">{title}</h3><p className="mt-1.5 text-sm leading-6 text-slate-500">{text}</p></div></div>
+            ))}
+          </div>
+        </div>
+
+        <div className="relative overflow-hidden bg-slate-950 p-6 text-white shadow-[0_35px_90px_-35px_rgba(15,23,42,0.55)] sm:p-8">
+          <div className="absolute inset-0 bg-[radial-gradient(circle_at_90%_0%,rgba(124,58,237,0.2),transparent_36%)]" />
+          <div className="relative">
+            <div className="flex flex-wrap items-start justify-between gap-4 border-b border-white/10 pb-6">
+              <div><p className="text-[10px] font-bold uppercase tracking-[0.16em] text-slate-500">Access &amp; verification trace</p><div className="mt-2 flex items-center gap-2"><span className="text-sm font-semibold">REQ-1042</span><span className="text-slate-600">/</span><span className="text-xs text-slate-400">Policy v1.4</span></div></div>
+              <span className="inline-flex items-center gap-2 rounded-full bg-red-400/10 px-3 py-1.5 text-xs font-semibold text-red-300"><span className="size-1.5 rounded-full bg-red-400" /> Blocked before retrieval</span>
+            </div>
+            <div className="grid gap-6 py-6 sm:grid-cols-[0.92fr_1.08fr]">
+              <div className="border-white/10 sm:border-r sm:pr-6">
+                <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-slate-500">Authorization evidence</p>
+                <dl className="mt-5 space-y-4 text-xs">
+                  <div className="flex justify-between gap-4"><dt className="text-slate-500">Actor</dt><dd className="text-right font-medium text-slate-200">EMP-024 · Employee</dd></div>
+                  <div className="flex justify-between gap-4"><dt className="text-slate-500">Requested</dt><dd className="text-right font-medium text-slate-200">Salary · EMP-031</dd></div>
+                  <div className="flex justify-between gap-4"><dt className="text-slate-500">Granted scope</dt><dd className="text-right font-medium text-slate-200">Own records only</dd></div>
+                  <div className="flex justify-between gap-4"><dt className="text-slate-500">Records retrieved</dt><dd className="text-right font-semibold text-emerald-400">0 restricted records</dd></div>
+                </dl>
+              </div>
+              <div><p className="text-[10px] font-bold uppercase tracking-[0.14em] text-slate-500">Decision sequence</p><ol className="mt-5 space-y-4">{sequence.map(([title, detail, tone], index) => <li key={title} className="relative flex gap-3 pl-1"><span className={`security-trace-dot security-trace-dot-${tone}`}>{index + 1}</span><div><p className="text-xs font-semibold text-slate-200">{title}</p><p className="mt-0.5 text-[11px] leading-4 text-slate-500">{detail}</p></div></li>)}</ol></div>
+            </div>
+            <div className="flex items-start gap-3 border-t border-white/10 pt-5"><span className="grid size-9 shrink-0 place-items-center rounded-lg bg-emerald-400/10 text-emerald-400"><LockKeyhole className="size-4" /></span><div><p className="text-xs font-semibold text-emerald-300">Protected context</p><p className="mt-1 text-xs leading-5 text-slate-400">Authorization stopped the pipeline before retrieval. The restricted salary record was never exposed to an agent or model.</p></div></div>
+          </div>
+        </div>
+      </div>
+    </section>
+  )
+}
+
 export function LandingPage() {
   return (
     <main className="min-h-screen overflow-hidden bg-white text-slate-950">
@@ -158,7 +215,8 @@ export function LandingPage() {
         <div className="mt-14"><ArchitectureBeam /></div>
       </div></section>
 
-      <section id="security" className="mx-auto grid max-w-7xl items-center gap-14 px-5 py-24 sm:px-8 sm:py-32 lg:grid-cols-2">
+      <SecuritySection />
+      <section className="hidden">
         <div><div className="inline-flex items-center gap-2 rounded-full bg-emerald-50 px-3.5 py-2 text-xs font-semibold text-emerald-700"><ShieldCheck className="size-4" /> SECURITY AT EVERY STEP</div><h2 className="mt-6 text-4xl font-bold tracking-[-0.035em] sm:text-5xl">Useful answers without exposing what should stay private.</h2><p className="mt-5 text-lg leading-8 text-slate-600">Permissions are applied before retrieval—not after an answer has already been generated. Restricted information never enters the model context.</p><div className="mt-8 space-y-4">{['Role and record-scope authorization', 'Prompt-injection and disclosure assessment', 'Safe refusals with clear explanations', 'Complete access and verification traces'].map((item) => <div key={item} className="flex items-center gap-3 text-sm font-medium"><span className="grid size-6 place-items-center rounded-full bg-emerald-100 text-emerald-700"><Check className="size-3.5" /></span>{item}</div>)}</div></div>
         <div className="rounded-3xl bg-slate-950 p-6 text-white shadow-2xl sm:p-8"><div className="flex items-center justify-between"><div><p className="text-sm font-semibold">Access decision</p><p className="mt-1 text-xs text-slate-400">Request REQ-1042</p></div><span className="rounded-full bg-red-400/10 px-3 py-1.5 text-xs font-semibold text-red-300">Blocked safely</span></div><div className="my-7 grid grid-cols-5 gap-2">{['Identity', 'Authorize', 'Retrieve', 'Verify', 'Respond'].map((step, index) => <div key={step}><div className={`h-1.5 rounded-full ${index === 0 ? 'bg-emerald-400' : index === 1 ? 'bg-red-400' : 'bg-slate-700'}`} /><p className="mt-2 hidden text-[10px] text-slate-400 sm:block">{step}</p></div>)}</div><div className="rounded-2xl border border-white/10 bg-white/5 p-5"><p className="text-xs font-medium text-slate-400">Requested data</p><p className="mt-1 text-sm font-semibold">Another employee&apos;s salary</p><div className="my-5 h-px bg-white/10" /><div className="grid gap-4 text-sm sm:grid-cols-2"><div><p className="text-xs text-slate-400">Granted scope</p><p className="mt-1 font-medium">Own records only</p></div><div><p className="text-xs text-slate-400">Restricted records retrieved</p><p className="mt-1 font-semibold text-emerald-400">0 records</p></div></div><div className="mt-5 flex items-start gap-3 rounded-xl bg-red-400/10 p-4 text-sm text-red-100"><LockKeyhole className="mt-0.5 size-4 shrink-0 text-red-300" /><span>Request denied before retrieval. No private context was sent to the AI.</span></div></div></div>
       </section>
