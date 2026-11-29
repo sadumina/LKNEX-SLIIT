@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react"
 import Link from "next/link"
-import { ArrowRight, Menu, ShieldCheck, X } from "lucide-react"
+import { ArrowRight, LayoutDashboard, LogOut, Menu, ShieldCheck, UserRound, X } from "lucide-react"
 import { useAuth } from "@/components/auth-provider"
 
 const navigation = [
@@ -33,7 +33,7 @@ export function MarketingBrand() {
 
 export function MarketingNavbar() {
   const [menuOpen, setMenuOpen] = useState(false)
-  const { account, loading } = useAuth()
+  const { account, loading, logout } = useAuth()
   const workspaceHref = account ? roleHome[account.role] : "/login"
 
   useEffect(() => {
@@ -55,18 +55,16 @@ export function MarketingNavbar() {
         </nav>
 
         <div className="hidden min-w-[210px] items-center justify-end gap-2 sm:flex">
-          {!loading && !account && (
+          {!loading && !account && <>
             <Link href="/login" className="rounded-lg px-4 py-2.5 text-sm font-semibold text-slate-700 transition-colors hover:bg-slate-50 hover:text-slate-950">
               Sign in
             </Link>
-          )}
-          <Link
-            href={workspaceHref}
-            className="inline-flex h-10 items-center gap-2 rounded-lg bg-slate-950 px-4.5 text-sm font-semibold text-white transition-colors hover:bg-primary"
-          >
-            {account ? "Open workspace" : "Get started"}
-            <ArrowRight className="size-3.5" />
-          </Link>
+            <Link href={workspaceHref} className="inline-flex h-10 items-center gap-2 rounded-lg bg-slate-950 px-4.5 text-sm font-semibold text-white transition-colors hover:bg-primary">Get started<ArrowRight className="size-3.5" /></Link>
+          </>}
+          {!loading && account && <details className="group relative">
+            <summary className="flex cursor-pointer list-none items-center gap-2 rounded-lg border border-slate-200 bg-white p-1.5 pr-3 transition hover:border-violet-300 hover:bg-violet-50/40"><span className="grid size-8 place-items-center rounded-md bg-slate-950 text-[10px] font-bold uppercase text-white">{account.email.slice(0, 2)}</span><span className="max-w-32 truncate text-xs font-semibold text-slate-800">{account.email.split("@")[0]}</span></summary>
+            <div className="absolute right-0 top-12 w-64 border border-slate-200 bg-white p-2 shadow-xl shadow-slate-900/10"><div className="border-b border-slate-100 p-3"><p className="truncate text-xs font-semibold text-slate-900">{account.email}</p><p className="mt-1 text-[9px] font-bold uppercase tracking-wider text-violet-700">{account.role.replaceAll("_", " ")}</p></div><Link href={workspaceHref} className="mt-2 flex items-center gap-3 px-3 py-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"><LayoutDashboard className="size-4 text-violet-600" />Open dashboard</Link><button onClick={logout} className="flex w-full items-center gap-3 px-3 py-2.5 text-left text-xs font-semibold text-red-700 hover:bg-red-50"><LogOut className="size-4" />Sign out</button></div>
+          </details>}
         </div>
 
         <button
@@ -92,10 +90,8 @@ export function MarketingNavbar() {
               ))}
             </div>
             <div className="mt-auto space-y-3 border-t border-slate-200 pt-6">
-              {!loading && !account && <Link href="/login" onClick={() => setMenuOpen(false)} className="flex h-12 items-center justify-center rounded-xl border border-slate-200 text-sm font-semibold text-slate-800">Sign in</Link>}
-              <Link href={workspaceHref} onClick={() => setMenuOpen(false)} className="flex h-12 items-center justify-center gap-2 rounded-xl bg-slate-950 text-sm font-semibold text-white">
-                {account ? "Open workspace" : "Get started"}<ArrowRight className="size-4" />
-              </Link>
+              {!loading && !account && <><Link href="/login" onClick={() => setMenuOpen(false)} className="flex h-12 items-center justify-center rounded-xl border border-slate-200 text-sm font-semibold text-slate-800">Sign in</Link><Link href={workspaceHref} onClick={() => setMenuOpen(false)} className="flex h-12 items-center justify-center gap-2 rounded-xl bg-slate-950 text-sm font-semibold text-white">Get started<ArrowRight className="size-4" /></Link></>}
+              {!loading && account && <div className="border border-slate-200 p-3"><div className="flex items-center gap-3"><span className="grid size-10 place-items-center rounded-lg bg-slate-950 text-xs font-bold uppercase text-white"><UserRound className="size-4" /></span><div className="min-w-0"><p className="truncate text-xs font-semibold">{account.email}</p><p className="mt-1 text-[9px] uppercase text-violet-700">{account.role.replaceAll("_", " ")}</p></div></div><Link href={workspaceHref} onClick={() => setMenuOpen(false)} className="mt-3 flex h-11 items-center justify-center gap-2 bg-slate-950 text-xs font-semibold text-white"><LayoutDashboard className="size-4" />Open dashboard</Link><button onClick={logout} className="mt-2 flex h-10 w-full items-center justify-center gap-2 text-xs font-semibold text-red-700"><LogOut className="size-4" />Sign out</button></div>}
               <p className="text-center text-xs leading-5 text-slate-500">Verified answers. Authorized access. Complete traceability.</p>
             </div>
           </nav>
