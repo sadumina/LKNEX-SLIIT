@@ -6,6 +6,8 @@ import { AppShell } from "@/components/app-shell"
 import { TechnicalRunsTable } from "@/components/technical-runs-table"
 import { VerificationTopology } from "@/components/verification-topology"
 import { api, Run, RunDetail } from "@/lib/api"
+import { DemoModeBanner } from "@/components/demo-mode-banner"
+import { DEMO_OVERVIEW_RUNS } from "@/data/demo/overview-runs"
 
 const agents = [
   { id: "claim", name: "Claim extraction", detail: "Atomic claim parsing", icon: FileSearch, tone: "border-violet-200 bg-violet-50 text-violet-700" },
@@ -24,14 +26,17 @@ export function OrchestrationView() {
   const [detail, setDetail] = useState<RunDetail | null>(null)
   const [error, setError] = useState("")
   const [refreshing, setRefreshing] = useState(true)
+  const [runsError, setRunsError] = useState(false)
 
   const refreshRuns = useCallback(async () => {
     try {
       const data = await api<Run[]>("/api/runs?limit=100")
       setRuns(data)
+      setRunsError(false)
       setSelectedId((current) => current || data[0]?.run_id || "")
       setError("")
     } catch (requestError) {
+      setRunsError(true)
       setError(requestError instanceof Error ? requestError.message : "Unable to load orchestration telemetry")
     } finally {
       setRefreshing(false)
@@ -48,25 +53,28 @@ export function OrchestrationView() {
   }, [refreshRuns])
 
   useEffect(() => {
-    if (!selectedId) return
+    if (!selectedId || selectedId.startsWith("DEMO-")) { setDetail(null); return }
     api<RunDetail>(`/api/runs/${selectedId}/status`).then(setDetail).catch((requestError: Error) => setError(requestError.message))
   }, [selectedId, runs])
 
-  const activeRuns = runs.filter((run) => run.status === "running")
-  const failedRuns = runs.filter((run) => run.status === "failed")
-  const completedRuns = runs.filter((run) => run.status === "completed")
-  const selectedRun = detail?.run ?? runs.find((run) => run.run_id === selectedId) ?? null
+  const isDemoMode = !refreshing && !runsError && runs.length === 0
+  const displayRuns = isDemoMode ? DEMO_OVERVIEW_RUNS : runs
+  const activeRuns = displayRuns.filter((run) => run.status === "running")
+  const failedRuns = displayRuns.filter((run) => run.status === "failed")
+  const completedRuns = displayRuns.filter((run) => run.status === "completed")
+  const selectedRun = detail?.run ?? displayRuns.find((run) => run.run_id === selectedId) ?? null
   const agentTelemetry = useMemo(() => agents.map((agent) => ({
     ...agent,
     active: activeRuns.filter((run) => (run.current_stage ?? "").includes(agent.id)).length,
-    observed: runs.filter((run) => (run.current_stage ?? "").includes(agent.id)).length,
-  })), [activeRuns, runs])
+    observed: displayRuns.filter((run) => (run.current_stage ?? "").includes(agent.id)).length,
+  })), [activeRuns, displayRuns])
   const evidenceCount = detail?.claims.reduce((total, claim) => total + claim.evidence_chunk_ids.length, 0) ?? 0
-  const completionRate = runs.length ? Math.round((completedRuns.length / runs.length) * 1000) / 10 : 0
+  const completionRate = displayRuns.length ? Math.round((completedRuns.length / displayRuns.length) * 1000) / 10 : 0
 
   return <AppShell><div className="mx-auto max-w-[1700px]">
     <header className="mb-5 flex flex-col gap-5 border-b border-slate-200 pb-5 xl:flex-row xl:items-end xl:justify-between"><div><div className="flex items-center gap-2 font-mono text-[9px] font-bold uppercase tracking-[0.16em] text-slate-400"><span>AEGIS://SYSTEMS</span><span>/</span><span className="text-violet-700">ORCHESTRATION</span></div><h1 className="mt-3 text-3xl font-bold tracking-[-0.045em] text-slate-950">Multi-agent execution console</h1><p className="mt-2 text-sm text-slate-500">Live supervisor coordination, shared-state progress, and deterministic policy routing.</p></div><button onClick={() => { setRefreshing(true); refreshRuns() }} className="inline-flex h-9 items-center gap-2 border border-slate-300 bg-white px-4 text-xs font-semibold text-slate-700 hover:border-slate-400"><RefreshCw className={`size-3.5 ${refreshing ? "animate-spin" : ""}`} />Refresh telemetry</button></header>
-    {error && <div className="mb-4 border border-red-200 bg-red-50 px-4 py-3 text-xs text-red-800">{error}</div>}
+    {isDemoMode && <DemoModeBanner />}
+    {error && <div className="mb-4 border border-red-200 bg-red-50 px-4 py-3 text-xs text-red-800">{error}{runsError ? " Sample data is hidden because actual telemetry could not be loaded." : ""}</div>}
 
     <section className="relative overflow-hidden border border-slate-800 bg-[#07101f] p-6 text-white"><div className="absolute right-[-6rem] top-[-9rem] size-80 rounded-full bg-violet-600/20 blur-3xl" /><div className="relative grid gap-7 xl:grid-cols-[1fr_auto] xl:items-end"><div><div className="flex items-center gap-2 font-mono text-[9px] font-bold uppercase tracking-[0.16em] text-emerald-400"><span className="size-1.5 animate-pulse rounded-full bg-emerald-400" />Live polling · 5 second interval</div><h2 className="mt-4 max-w-2xl text-2xl font-bold tracking-[-0.04em]">Supervisor-led verification with every handoff observable.</h2><p className="mt-3 max-w-2xl text-xs leading-5 text-slate-400">Specialist outputs converge in shared state before the policy engine approves, corrects, blocks, or escalates the response.</p></div><div className="grid grid-cols-4 gap-px border border-white/10 bg-white/10"><Metric label="Active" value={activeRuns.length} color="text-cyan-300" /><Metric label="Complete" value={`${completionRate}%`} color="text-emerald-300" /><Metric label="Failed" value={failedRuns.length} color={failedRuns.length ? "text-red-300" : "text-slate-200"} /><Metric label="Agents" value="4/4" color="text-violet-300" /></div></div></section>
 
@@ -75,7 +83,7 @@ export function OrchestrationView() {
     <section className="mt-4"><div className="mb-3 flex items-end justify-between"><div><h2 className="text-sm font-semibold text-slate-950">Live agent topology</h2><p className="mt-1 text-[10px] text-slate-500">Animated handoffs for the selected execution</p></div><span className="flex items-center gap-2 font-mono text-[9px] text-emerald-700"><Radio className="size-3" />STREAM CONNECTED</span></div><VerificationTopology activeStage={selectedRun?.current_stage ?? "idle"} /></section>
 
     <div className="mt-4 grid gap-4 2xl:grid-cols-[0.72fr_1.28fr]">
-      <section className="border border-slate-200 bg-white"><header className="border-b border-slate-200 p-4"><div className="flex items-center justify-between"><div><h2 className="text-sm font-semibold">Execution selector</h2><p className="mt-1 text-[10px] text-slate-500">Active and recent verification requests</p></div><Activity className="size-4 text-violet-700" /></div></header><div className="max-h-[520px] overflow-y-auto">{runs.slice(0, 20).map((run) => <button key={run.run_id} onClick={() => setSelectedId(run.run_id)} className={`w-full border-b border-slate-100 p-4 text-left transition hover:bg-slate-50 ${selectedId === run.run_id ? "border-l-2 border-l-violet-600 bg-violet-50/60" : "border-l-2 border-l-transparent"}`}><div className="flex items-center justify-between gap-3"><span className="font-mono text-[9px] text-violet-700">{run.run_id.slice(0, 14)}</span><Status value={run.status} /></div><p className="mt-2 truncate text-xs font-semibold text-slate-800">{run.question ?? "Verification request"}</p><div className="mt-2 flex items-center justify-between text-[9px] text-slate-400"><span>{title(run.current_stage ?? run.status)}</span><span>{run.progress ?? (run.status === "completed" ? 100 : 0)}%</span></div><div className="mt-2 h-0.5 bg-slate-100"><div className="h-full bg-violet-600" style={{ width: `${run.progress ?? (run.status === "completed" ? 100 : 0)}%` }} /></div></button>)}{!runs.length && <div className="p-10 text-center text-xs text-slate-500">No verification executions are available.</div>}</div></section>
+      <section className="border border-slate-200 bg-white"><header className="border-b border-slate-200 p-4"><div className="flex items-center justify-between"><div><h2 className="text-sm font-semibold">Execution selector</h2><p className="mt-1 text-[10px] text-slate-500">Active and recent verification requests</p></div><Activity className="size-4 text-violet-700" /></div></header><div className="max-h-[520px] overflow-y-auto">{displayRuns.slice(0, 20).map((run) => <button key={run.run_id} onClick={() => setSelectedId(run.run_id)} className={`w-full border-b border-slate-100 p-4 text-left transition hover:bg-slate-50 ${selectedId === run.run_id ? "border-l-2 border-l-violet-600 bg-violet-50/60" : "border-l-2 border-l-transparent"}`}><div className="flex items-center justify-between gap-3"><span className="font-mono text-[9px] text-violet-700">{run.run_id.slice(0, 14)}</span><Status value={run.status} /></div><p className="mt-2 truncate text-xs font-semibold text-slate-800">{run.question ?? "Verification request"}</p><div className="mt-2 flex items-center justify-between text-[9px] text-slate-400"><span>{title(run.current_stage ?? run.status)}</span><span>{run.progress ?? (run.status === "completed" ? 100 : 0)}%</span></div><div className="mt-2 h-0.5 bg-slate-100"><div className="h-full bg-violet-600" style={{ width: `${run.progress ?? (run.status === "completed" ? 100 : 0)}%` }} /></div></button>)}{!displayRuns.length && <div className="p-10 text-center text-xs text-slate-500">No verification executions are available.</div>}</div></section>
 
       <section className="border border-slate-200 bg-white"><header className="flex flex-col gap-4 border-b border-slate-200 p-5 sm:flex-row sm:items-center sm:justify-between"><div><div className="flex items-center gap-2"><h2 className="text-sm font-semibold">Shared-state inspector</h2>{selectedRun && <span className="bg-slate-950 px-2 py-1 font-mono text-[8px] text-white">{selectedRun.run_id.slice(0, 16)}</span>}</div><p className="mt-1 text-[10px] text-slate-500">Supervisor events and specialist outputs for the selected run</p></div><Decision value={selectedRun?.action ?? selectedRun?.status ?? "idle"} /></header>
         <div className="grid grid-cols-2 gap-px border-b border-slate-200 bg-slate-200 sm:grid-cols-4"><StateMetric label="Events" value={detail?.events.length ?? 0} /><StateMetric label="Claims" value={detail?.claims.length ?? 0} /><StateMetric label="Evidence" value={evidenceCount} /><StateMetric label="Risk" value={(selectedRun?.risk_level ?? "—").toUpperCase()} /></div>
