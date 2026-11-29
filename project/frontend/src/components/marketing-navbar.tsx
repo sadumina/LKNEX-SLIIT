@@ -2,8 +2,9 @@
 
 import { useEffect, useState } from "react"
 import Link from "next/link"
-import { ArrowRight, LayoutDashboard, LogOut, Menu, ShieldCheck, UserRound, X } from "lucide-react"
+import { ArrowRight, LayoutDashboard, LogOut, Menu, UserRound, X } from "lucide-react"
 import { useAuth } from "@/components/auth-provider"
+import { BrandMark } from "@/components/brand-mark"
 
 const navigation = [
   { label: "Platform", href: "#platform" },
@@ -21,9 +22,7 @@ const roleHome = {
 export function MarketingBrand() {
   return (
     <Link href="/" className="group flex items-center gap-2.5" aria-label="AEGIS AI home">
-      <span className="grid size-9 place-items-center rounded-lg bg-slate-950 text-white transition group-hover:bg-primary">
-        <ShieldCheck className="size-[18px]" strokeWidth={2} />
-      </span>
+      <span className="grid size-10 place-items-center overflow-hidden rounded-lg bg-white transition group-hover:scale-105"><BrandMark className="size-10" priority /></span>
       <span className="text-[19px] font-bold tracking-[-0.035em] text-slate-950">
         AEGIS <span className="text-primary">AI</span>
       </span>

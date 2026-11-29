@@ -4,6 +4,7 @@ import Link from "next/link"
 import { usePathname } from "next/navigation"
 import { Activity, Bot, ChevronDown, ClipboardCheck, FolderKanban, Gauge, HelpCircle, Home, LockKeyhole, LogOut, Menu, Radio, ShieldCheck, UserRound, Users, Workflow } from "lucide-react"
 import { useAuth } from "@/components/auth-provider"
+import { BrandMark } from "@/components/brand-mark"
 import { RoleTour } from "@/components/role-tour"
 import { Button } from "@/components/ui/button"
 import { Sheet, SheetContent, SheetTrigger } from "@/components/ui/sheet"
@@ -38,7 +39,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   })}</nav>
 
   const sidebar = <div className="flex h-full flex-col bg-[#07101f] text-white">
-    <div className="flex h-17 items-center border-b border-white/[0.08] px-5"><Link href="/" className="group flex items-center gap-3"><span className="grid size-9 place-items-center border border-violet-400/30 bg-gradient-to-br from-violet-600 to-indigo-700 text-white shadow-[0_0_20px_rgba(124,58,237,0.3)] transition group-hover:shadow-[0_0_28px_rgba(124,58,237,0.45)]"><ShieldCheck className="size-[18px]" /></span><div><div className="text-lg font-bold tracking-[-0.04em]">AEGIS <span className="text-violet-400">AI</span></div><div className="font-mono text-[7px] font-semibold uppercase tracking-[0.18em] text-cyan-400/80">Secure control plane</div></div></Link></div>
+    <div className="flex h-17 items-center border-b border-white/[0.08] px-5"><Link href="/" className="group flex items-center gap-3"><span className="grid size-10 place-items-center overflow-hidden border border-violet-400/30 bg-white shadow-[0_0_20px_rgba(124,58,237,0.3)] transition group-hover:shadow-[0_0_28px_rgba(124,58,237,0.45)]"><BrandMark className="size-10" priority /></span><div><div className="text-lg font-bold tracking-[-0.04em]">AEGIS <span className="text-violet-400">AI</span></div><div className="font-mono text-[7px] font-semibold uppercase tracking-[0.18em] text-cyan-400/80">Secure control plane</div></div></Link></div>
 
     <div className="p-4"><div data-tour="workspace-identity" className="border border-white/[0.08] bg-[#0b1628] p-3"><div className="flex items-start gap-3"><span className="grid size-8 shrink-0 place-items-center border border-cyan-400/20 bg-cyan-400/[0.06] text-cyan-300"><FolderKanban className="size-4" /></span><div className="min-w-0 flex-1"><p className="truncate text-xs font-semibold text-slate-100">{workspaceNames[account.role]}</p><div className="mt-1.5 flex items-center gap-1.5 font-mono text-[8px] uppercase text-emerald-400"><span className="size-1.5 rounded-full bg-emerald-400 shadow-[0_0_7px_rgba(52,211,153,0.75)]" />Production</div></div><ChevronDown className="size-3.5 text-slate-600" /></div><div className="mt-3 flex items-center justify-between border-t border-white/[0.06] pt-3"><span className="font-mono text-[7px] uppercase tracking-wider text-slate-600">Access scope</span><span className="font-mono text-[7px] font-bold uppercase tracking-wider text-violet-300">{labels[account.role]}</span></div></div></div>
 

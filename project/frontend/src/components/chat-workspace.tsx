@@ -2,7 +2,7 @@
 
 import { FormEvent, KeyboardEvent, useEffect, useMemo, useState } from "react"
 import Image from "next/image"
-import { AlertTriangle, ArrowUp, BookOpen, Bot, Check, ChevronDown, ChevronRight, CircleDot, Clock3, FileCheck2, FileText, Fingerprint, History, LoaderCircle, LockKeyhole, MessageSquareText, Scale, Search, ShieldCheck, Sparkles } from "lucide-react"
+import { AlertTriangle, ArrowUp, BookOpen, Check, ChevronDown, ChevronRight, CircleDot, Clock3, FileCheck2, FileText, Fingerprint, History, LoaderCircle, LockKeyhole, MessageSquareText, Scale, Search, ShieldCheck, Sparkles } from "lucide-react"
 import { AppShell } from "@/components/app-shell"
 import { useAuth } from "@/components/auth-provider"
 import { api, Run, RunDetail } from "@/lib/api"
@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button"
 import { Progress } from "@/components/ui/progress"
 import { Textarea } from "@/components/ui/textarea"
 import { cn } from "@/lib/utils"
+import { BrandMark } from "@/components/brand-mark"
 
 const suggestions = [
   { title: "Return window", prompt: "How many days does a customer have to return an online order?", icon: FileText },
@@ -130,7 +131,7 @@ export function ChatWorkspace() {
 
     <div className="grid gap-5 2xl:grid-cols-[minmax(0,1fr)_330px]">
       <section className="chat-conversation min-w-0 overflow-hidden border border-slate-200 bg-white shadow-[0_18px_55px_-40px_rgba(15,23,42,0.6)]">
-        <header className="flex items-center justify-between border-b border-slate-200 bg-white/90 px-5 py-4 backdrop-blur"><div className="flex items-center gap-3"><span className="relative grid size-10 place-items-center bg-gradient-to-br from-violet-600 to-indigo-700 text-white shadow-[0_8px_20px_-8px_rgba(109,40,217,0.8)]"><Bot className="size-5" /><span className="absolute -right-1 -top-1 size-2.5 border-2 border-white bg-emerald-400" /></span><div><h2 className="text-sm font-bold text-slate-950">AEGIS Intelligence</h2><p className="mt-0.5 text-[10px] text-slate-500">Authorized sources only · Evidence included</p></div></div><span className="border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-[9px] font-bold uppercase tracking-wider text-emerald-700">Protected session</span></header>
+        <header className="flex items-center justify-between border-b border-slate-200 bg-white/90 px-5 py-4 backdrop-blur"><div className="flex items-center gap-3"><span className="relative grid size-11 place-items-center overflow-hidden bg-white shadow-[0_8px_20px_-8px_rgba(109,40,217,0.45)]"><BrandMark className="size-11" /><span className="absolute -right-1 -top-1 size-2.5 border-2 border-white bg-emerald-400" /></span><div><h2 className="text-sm font-bold text-slate-950">AEGIS Intelligence</h2><p className="mt-0.5 text-[10px] text-slate-500">Authorized sources only · Evidence included</p></div></div><span className="border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-[9px] font-bold uppercase tracking-wider text-emerald-700">Protected session</span></header>
         <div className="chat-conversation-canvas min-h-[520px] px-5 py-6 sm:px-7">
           {!run && !busy ? <div className="mx-auto flex min-h-[430px] max-w-4xl flex-col justify-center"><div className="mb-8 text-center"><span className="chat-trust-emblem mx-auto grid size-20 place-items-center text-violet-700"><ShieldCheck className="relative z-10 size-7" /></span><div className="mt-5 flex items-center justify-center gap-2 text-[9px] font-bold uppercase tracking-[0.18em] text-violet-600"><Sparkles className="size-3" />Identity-aware intelligence</div><h2 className="mt-3 text-2xl font-bold tracking-[-0.03em] text-slate-950">What would you like to understand?</h2><p className="mt-2 text-sm text-slate-500">Start with a trusted example or ask a question in your own words.</p></div><div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">{suggestions.map(({ title, prompt, icon: Icon }, index) => <button key={title} type="button" onClick={() => setQuestion(prompt)} className="chat-prompt-card group relative overflow-hidden border border-slate-200 bg-white p-4 text-left transition"><span className="absolute right-3 top-3 font-mono text-[8px] text-slate-300">0{index + 1}</span><Icon className="size-4 text-violet-600" /><p className="mt-7 text-xs font-bold text-slate-900">{title}</p><p className="mt-1.5 text-[10px] leading-4 text-slate-500">{prompt}</p><ChevronRight className="mt-3 size-3.5 text-slate-300 transition group-hover:translate-x-1 group-hover:text-violet-600" /></button>)}</div><p className="mt-5 text-center text-[9px] uppercase tracking-[0.12em] text-slate-400">Examples only · Results depend on your authorized sources</p></div> :
           <div className="mx-auto max-w-4xl space-y-6">
