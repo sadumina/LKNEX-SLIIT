@@ -230,6 +230,28 @@
 .verification-step-emerald { background: rgb(209 250 229); color: rgb(4 120 87); }
 .verification-stage-arrow { margin-right: -1.65rem; color: rgb(148 163 184); }
 
+.architecture-canvas {
+  background-color: transparent;
+  background-image:
+    linear-gradient(to right, rgb(148 163 184 / 0.08) 1px, transparent 1px),
+    linear-gradient(to bottom, rgb(148 163 184 / 0.08) 1px, transparent 1px);
+  background-size: 28px 28px;
+}
+
+.architecture-stage-label {
+  margin-bottom: 0.65rem;
+  font-size: 0.58rem;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: rgb(100 116 139);
+}
+
+.architecture-outcome-approve { border-color: rgb(167 243 208); background: rgb(236 253 245 / 0.92); color: rgb(4 120 87); }
+.architecture-outcome-correct { border-color: rgb(221 214 254); background: rgb(245 243 255 / 0.92); color: rgb(109 40 217); }
+.architecture-outcome-block { border-color: rgb(254 202 202); background: rgb(254 242 242 / 0.92); color: rgb(185 28 28); }
+.architecture-outcome-review { border-color: rgb(253 230 138); background: rgb(255 251 235 / 0.92); color: rgb(180 83 9); }
+
 .technology-loop {
   width: 100%;
   overflow: hidden;

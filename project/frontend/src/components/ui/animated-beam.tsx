@@ -11,6 +11,9 @@ type AnimatedBeamProps = {
   curvature?: number
   delay?: number
   reverse?: boolean
+  fromColor?: string
+  toColor?: string
+  className?: string
 }
 
 export function AnimatedBeam({
@@ -20,6 +23,9 @@ export function AnimatedBeam({
   curvature = 0,
   delay = 0,
   reverse = false,
+  fromColor = "#7c3aed",
+  toColor = "#10b981",
+  className = "",
 }: AnimatedBeamProps) {
   const [from, setFrom] = useState<Point>({ x: 0, y: 0 })
   const [to, setTo] = useState<Point>({ x: 0, y: 0 })
@@ -31,14 +37,11 @@ export function AnimatedBeam({
     const toNode = toRef.current?.getBoundingClientRect()
     if (!container || !fromNode || !toNode) return
 
-    setFrom({
-      x: fromNode.left - container.left + fromNode.width / 2,
-      y: fromNode.top - container.top + fromNode.height / 2,
-    })
-    setTo({
-      x: toNode.left - container.left + toNode.width / 2,
-      y: toNode.top - container.top + toNode.height / 2,
-    })
+    const fromCenter = fromNode.left + fromNode.width / 2
+    const toCenter = toNode.left + toNode.width / 2
+    const travelsRight = toCenter >= fromCenter
+    setFrom({ x: (travelsRight ? fromNode.right : fromNode.left) - container.left, y: fromNode.top - container.top + fromNode.height / 2 })
+    setTo({ x: (travelsRight ? toNode.left : toNode.right) - container.left, y: toNode.top - container.top + toNode.height / 2 })
   }, [containerRef, fromRef, toRef])
 
   useEffect(() => {
@@ -57,13 +60,16 @@ export function AnimatedBeam({
   const path = `M ${from.x},${from.y} C ${controlX},${from.y + curvature} ${controlX},${to.y + curvature} ${to.x},${to.y}`
 
   return (
-    <svg className="pointer-events-none absolute inset-0 size-full overflow-visible" aria-hidden="true">
+    <svg className={`pointer-events-none absolute inset-0 size-full overflow-visible transition-opacity duration-200 ${className}`} aria-hidden="true">
       <defs>
         <linearGradient id={id} gradientUnits="userSpaceOnUse" x1={from.x} y1={from.y} x2={to.x} y2={to.y}>
-          <stop stopColor="#7c3aed" />
+          <stop stopColor={fromColor} />
           <stop offset="0.5" stopColor="#3b82f6" />
-          <stop offset="1" stopColor="#10b981" />
+          <stop offset="1" stopColor={toColor} />
         </linearGradient>
+        <marker id={`${id}arrow`} viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse">
+          <path d="M 0 0 L 10 5 L 0 10 z" fill={toColor} />
+        </marker>
       </defs>
       <path d={path} fill="none" stroke="rgb(203 213 225 / 0.65)" strokeWidth="1.5" />
       <path
@@ -75,6 +81,7 @@ export function AnimatedBeam({
         strokeDasharray="7 18"
         className={reverse ? "animated-beam animated-beam-reverse" : "animated-beam"}
         style={{ animationDelay: `${delay}s` }}
+        markerEnd={`url(#${id}arrow)`}
       />
     </svg>
   )
