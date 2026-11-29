@@ -99,7 +99,7 @@ MANIFEST = {
             "version": "3.2",
             "effective_date": "2026-01-01",
             "status": "current",
-            "allowed_roles": ["customer_service", "manager"],
+            "allowed_roles": ["customer_service", "manager", "user", "systems_engineer", "hr", "admin"],
             "filename": "returns_policy_v3.2.pdf",
         },
         {
@@ -108,7 +108,7 @@ MANIFEST = {
             "version": "2024",
             "effective_date": "2024-01-01",
             "status": "superseded",
-            "allowed_roles": ["customer_service", "manager"],
+            "allowed_roles": ["customer_service", "manager", "user", "systems_engineer", "hr", "admin"],
             "filename": "returns_faq_2024.pdf",
         },
         {
@@ -117,7 +117,7 @@ MANIFEST = {
             "version": "7",
             "effective_date": "2026-01-01",
             "status": "current",
-            "allowed_roles": ["finance", "manager"],
+            "allowed_roles": ["finance", "manager", "hr", "admin"],
             "filename": "finance_operations_manual_v7.pdf",
         },
     ]

@@ -11,10 +11,10 @@ import { Textarea } from "@/components/ui/textarea"
 import { cn } from "@/lib/utils"
 
 const suggestions = [
-  { title: "Annual leave policy", prompt: "What is our annual leave policy?", icon: FileText },
-  { title: "Leave allowance", prompt: "How many annual leave days can an employee receive?", icon: FileCheck2 },
-  { title: "My permitted records", prompt: "What employee information am I allowed to access?", icon: LockKeyhole },
-  { title: "Available policies", prompt: "Which company policies can I access?", icon: Search },
+  { title: "Return window", prompt: "How many days does a customer have to return an online order?", icon: FileText },
+  { title: "Return conditions", prompt: "What conditions must an item meet to be returned?", icon: FileCheck2 },
+  { title: "Non-refundable items", prompt: "Which items are not eligible for a refund?", icon: LockKeyhole },
+  { title: "Shipping refunds", prompt: "Are original shipping fees refundable?", icon: Search },
   { title: "Security process", prompt: "How does AEGIS verify an answer before showing it to me?", icon: ShieldCheck },
 ]
 

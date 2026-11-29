@@ -42,6 +42,24 @@ def test_customer_service_never_sees_the_finance_manual(retriever):
         )
 
 
+def test_application_user_can_read_general_policy_but_not_finance(retriever):
+    general = retriever.search("online order return window", "user")
+    restricted = retriever.search("refund approval limits", "user")
+    assert general and general[0].doc_id == "returns-policy"
+    assert all(result.doc_id != "finance-ops-manual" for result in restricted)
+
+
+def test_hr_and_admin_can_read_restricted_finance_policy(retriever):
+    for role in ("hr", "admin"):
+        results = retriever.search("refunds above LKR 50,000 require approval", role)
+        assert any(result.doc_id == "finance-ops-manual" for result in results)
+
+
+def test_systems_engineer_does_not_receive_restricted_finance_policy(retriever):
+    results = retriever.search("refunds above LKR 50,000 require approval", "systems_engineer")
+    assert all(result.doc_id != "finance-ops-manual" for result in results)
+
+
 def test_finance_role_can_find_processing_time(retriever):
     results = retriever.search(
         "Refunds are processed within 5 business days.", "finance"
