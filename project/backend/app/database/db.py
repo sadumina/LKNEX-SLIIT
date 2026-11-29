@@ -436,6 +436,26 @@ def list_pending_reviews(conn: sqlite3.Connection) -> list[dict]:
     return [dict(r) for r in rows]
 
 
+def list_reviews(conn: sqlite3.Connection, status: str | None = None) -> list[dict]:
+    """Review queue with enough run metadata for the reviewer workspace."""
+    sql = (
+        "SELECT h.*, r.question, r.draft_answer, r.final_answer, r.risk_level, "
+        "r.user_role, r.action, r.created_at AS run_created_at "
+        "FROM human_reviews h JOIN verification_runs r ON r.run_id = h.run_id"
+    )
+    params: tuple = ()
+    if status is not None:
+        sql += " WHERE h.status = ?"
+        params = (status,)
+    sql += " ORDER BY CASE h.status WHEN 'pending' THEN 0 ELSE 1 END, h.review_id DESC"
+    return [dict(row) for row in conn.execute(sql, params)]
+
+
+def get_review(conn: sqlite3.Connection, review_id: int) -> dict | None:
+    rows = [row for row in list_reviews(conn) if row["review_id"] == review_id]
+    return rows[0] if rows else None
+
+
 def resolve_human_review(
     conn: sqlite3.Connection,
     review_id: int,
@@ -443,16 +463,42 @@ def resolve_human_review(
     reviewer: str,
     decision: str,
     notes: str | None = None,
+    corrected_answer: str | None = None,
 ) -> None:
     """Close a pending review. A review can only be resolved once."""
+    if decision == "correct" and not (corrected_answer or "").strip():
+        raise ValueError("A corrected answer is required for a correction decision")
     with conn:
+        review = conn.execute(
+            "SELECT h.run_id, r.draft_answer FROM human_reviews h "
+            "JOIN verification_runs r ON r.run_id = h.run_id "
+            "WHERE h.review_id = ? AND h.status = 'pending'",
+            (review_id,),
+        ).fetchone()
+        if review is None:
+            raise ValueError(f"Review {review_id} does not exist or is already resolved")
         cur = conn.execute(
             "UPDATE human_reviews SET status = 'resolved', reviewer = ?, decision = ?, notes = ?, resolved_at = ? "
             "WHERE review_id = ? AND status = 'pending'",
             (reviewer, decision, notes, utc_now(), review_id),
         )
-    if cur.rowcount == 0:
-        raise ValueError(f"Review {review_id} does not exist or is already resolved")
+        final_answer = (
+            review["draft_answer"] if decision == "approve"
+            else corrected_answer.strip() if decision == "correct"
+            else None
+        )
+        conn.execute(
+            "UPDATE verification_runs SET action = ?, final_answer = ?, current_stage = 'review_resolved', "
+            "progress = 100, completed_at = ? WHERE run_id = ?",
+            (decision, final_answer, utc_now(), review["run_id"]),
+        )
+        _insert_event(
+            conn,
+            review["run_id"],
+            "human_review",
+            "review_resolved",
+            {"reviewer": reviewer, "decision": decision, "notes": notes},
+        )
 
 
 # Benchmark results

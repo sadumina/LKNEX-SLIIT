@@ -2,7 +2,7 @@
 
 from typing import List, Literal, Optional
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 from app.schemas.decision import FinalAction
 from app.schemas.verification import RiskLevel, SecurityFinding, Verdict
@@ -74,3 +74,15 @@ class ChatRequest(BaseModel):
 class ChatAcceptedResponse(BaseModel):
     run_id: str
     status: Literal["running"] = "running"
+
+
+class ReviewResolutionRequest(BaseModel):
+    decision: Literal["approve", "correct", "block"]
+    notes: Optional[str] = Field(default=None, max_length=2000)
+    corrected_answer: Optional[str] = Field(default=None, max_length=8000)
+
+    @model_validator(mode="after")
+    def correction_requires_answer(self):
+        if self.decision == "correct" and not (self.corrected_answer or "").strip():
+            raise ValueError("corrected_answer is required when decision is correct")
+        return self
