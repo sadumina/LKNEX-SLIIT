@@ -35,6 +35,8 @@ import {
 import { AppShell } from "@/components/app-shell"
 import { TechnicalRunsTable } from "@/components/technical-runs-table"
 import { api, Run } from "@/lib/api"
+import { DemoModeBanner } from "@/components/demo-mode-banner"
+import { useOverviewData } from "@/hooks/use-overview-data"
 
 type ReviewStats = {
   pending: number
@@ -58,40 +60,37 @@ function formatStage(value?: string | null) {
 }
 
 export function AdminOperationsDashboard() {
-  const [runs, setRuns] = useState<Run[]>([])
+  const { runs, displayRuns, isDemoMode, error: runsError } = useOverviewData()
   const [reviews, setReviews] = useState<ReviewStats | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState("")
 
   useEffect(() => {
-    Promise.all([api<Run[]>("/api/runs?limit=100"), api<ReviewStats>("/api/reviews/stats")])
-      .then(([runData, reviewData]) => {
-        setRuns(runData)
-        setReviews(reviewData)
-      })
+    api<ReviewStats>("/api/reviews/stats")
+      .then((reviewData) => { setReviews(reviewData) })
       .catch((requestError: Error) => setError(requestError.message))
       .finally(() => setLoading(false))
   }, [])
 
   const telemetry = useMemo(() => {
-    const completed = runs.filter((run) => run.status === "completed")
-    const active = runs.filter((run) => run.status === "running")
-    const failed = runs.filter((run) => run.status === "failed")
-    const timed = runs.filter((run) => typeof run.latency_ms === "number")
-    const approved = runs.filter((run) => run.action === "approve").length
-    const highRisk = runs.filter((run) => run.risk_level === "high").length
+    const completed = displayRuns.filter((run) => run.status === "completed")
+    const active = displayRuns.filter((run) => run.status === "running")
+    const failed = displayRuns.filter((run) => run.status === "failed")
+    const timed = displayRuns.filter((run) => typeof run.latency_ms === "number")
+    const approved = displayRuns.filter((run) => run.action === "approve").length
+    const highRisk = displayRuns.filter((run) => run.risk_level === "high").length
     const averageLatency = timed.length ? Math.round(timed.reduce((total, run) => total + (run.latency_ms ?? 0), 0) / timed.length) : 0
-    const successRate = runs.length ? Math.round((completed.length / runs.length) * 1000) / 10 : 0
-    const approvalRate = runs.length ? Math.round((approved / runs.length) * 1000) / 10 : 0
+    const successRate = displayRuns.length ? Math.round((completed.length / displayRuns.length) * 1000) / 10 : 0
+    const approvalRate = displayRuns.length ? Math.round((approved / displayRuns.length) * 1000) / 10 : 0
     return { completed: completed.length, active: active.length, failed: failed.length, highRisk, averageLatency, successRate, approvalRate }
-  }, [runs])
+  }, [displayRuns])
 
   const timeline = useMemo(() => {
-    const anchor = runs.length ? Date.parse(runs[0].created_at) : 0
+    const anchor = displayRuns.length ? Date.parse(displayRuns[0].created_at) : 0
     return Array.from({ length: 7 }, (_, index) => {
       const date = new Date(anchor - (6 - index) * 86_400_000)
       const key = date.toISOString().slice(0, 10)
-      const dayRuns = runs.filter((run) => run.created_at.slice(0, 10) === key)
+      const dayRuns = displayRuns.filter((run) => run.created_at.slice(0, 10) === key)
       return {
         day: date.toLocaleDateString("en", { weekday: "short", timeZone: "UTC" }),
         requests: dayRuns.length,
@@ -99,26 +98,26 @@ export function AdminOperationsDashboard() {
         held: dayRuns.filter((run) => run.action === "block" || run.action === "human_review").length,
       }
     })
-  }, [runs])
+  }, [displayRuns])
 
   const decisions = useMemo(() => [
-    { name: "Approve", value: runs.filter((run) => run.action === "approve").length },
-    { name: "Correct", value: runs.filter((run) => run.action === "correct").length },
-    { name: "Block", value: runs.filter((run) => run.action === "block").length },
-    { name: "Review", value: runs.filter((run) => run.action === "human_review").length },
-  ], [runs])
+    { name: "Approve", value: displayRuns.filter((run) => run.action === "approve").length },
+    { name: "Correct", value: displayRuns.filter((run) => run.action === "correct").length },
+    { name: "Block", value: displayRuns.filter((run) => run.action === "block").length },
+    { name: "Review", value: displayRuns.filter((run) => run.action === "human_review").length },
+  ], [displayRuns])
 
   const stageLoad = useMemo(() => stages.map((stage) => ({
     stage: formatStage(stage).split(" ")[0],
-    active: runs.filter((run) => run.status === "running" && run.current_stage === stage).length,
-    total: runs.filter((run) => run.current_stage === stage).length,
-  })), [runs])
+    active: displayRuns.filter((run) => run.status === "running" && run.current_stage === stage).length,
+    total: displayRuns.filter((run) => run.current_stage === stage).length,
+  })), [displayRuns])
 
   const riskCounts = useMemo(() => ({
-    low: runs.filter((run) => run.risk_level === "low").length,
-    medium: runs.filter((run) => run.risk_level === "medium").length,
-    high: runs.filter((run) => run.risk_level === "high").length,
-  }), [runs])
+    low: displayRuns.filter((run) => run.risk_level === "low").length,
+    medium: displayRuns.filter((run) => run.risk_level === "medium").length,
+    high: displayRuns.filter((run) => run.risk_level === "high").length,
+  }), [displayRuns])
 
   const services = [
     { name: "API gateway", detail: "Authentication and RBAC", icon: ServerCog, healthy: true },
@@ -128,7 +127,7 @@ export function AdminOperationsDashboard() {
   ]
 
   const cards = [
-    { label: "Fleet requests", value: runs.length, detail: "Latest 100 executions", icon: Activity, tone: "text-cyan-300" },
+    { label: "Fleet requests", value: displayRuns.length, detail: "Latest 100 executions", icon: Activity, tone: "text-cyan-300" },
     { label: "Success rate", value: `${telemetry.successRate}%`, detail: `${telemetry.completed} completed`, icon: CheckCircle2, tone: "text-emerald-300" },
     { label: "Average latency", value: `${telemetry.averageLatency} ms`, detail: "End-to-end pipeline", icon: Clock3, tone: "text-violet-300" },
     { label: "Active runs", value: telemetry.active, detail: "Processing now", icon: Radio, tone: "text-blue-300" },
@@ -142,6 +141,8 @@ export function AdminOperationsDashboard() {
       <div className="flex flex-wrap gap-2"><Link href="/systems/orchestration" className="inline-flex h-9 items-center gap-2 border border-slate-300 bg-white px-4 text-xs font-semibold text-slate-700 hover:border-slate-400"><Workflow className="size-3.5" />Inspect topology</Link><Link href="/hr/reviews" className="inline-flex h-9 items-center gap-2 bg-slate-950 px-4 text-xs font-semibold text-white hover:bg-violet-800">Open review queue <ArrowRight className="size-3.5" /></Link></div>
     </header>
 
+    {isDemoMode && <DemoModeBanner />}
+    {runsError && <div className="mb-5 border border-red-200 bg-red-50 px-4 py-3 text-xs text-red-800">Actual verification telemetry could not be loaded. Sample data is hidden.</div>}
     {error && <div className="mb-5 border border-red-200 bg-red-50 px-4 py-3 text-xs text-red-800">Operational telemetry could not be loaded: {error}</div>}
     {loading && <div className="mb-5 h-1 animate-pulse bg-violet-500" />}
 
