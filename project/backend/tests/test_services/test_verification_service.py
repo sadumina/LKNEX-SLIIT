@@ -66,13 +66,17 @@ def test_service_persists_approved_workflow_and_frontend_safe_response(connectio
     assert response.action == FinalAction.APPROVE
     assert response.final_answer == "Staff receive annual leave."
     assert response.verification.claims[0].citations[0].chunk_id == "HR_POL_001-S02"
+    assert response.verification.claims[0].citations[0].excerpt == "Staff receive annual leave."
     assert response.security.overall_risk == RiskLevel.LOW
 
     saved_run = db.get_run(connection, response.run_id)
     assert saved_run["status"] == "completed"
     assert saved_run["action"] == "approve"
     assert saved_run["risk_level"] == "low"
-    assert db.get_claim_results(connection, response.run_id)[0]["verdict"] == "supported"
+    saved_claim = db.get_claim_results(connection, response.run_id)[0]
+    assert saved_claim["verdict"] == "supported"
+    assert saved_claim["citations"][0]["document_id"] == "HR_POL_001"
+    assert saved_claim["citations"][0]["document_status"] == "ACTIVE"
     assert [event["event"] for event in db.get_audit_trail(connection, response.run_id)] == [
         "workflow_started",
         "verification_completed",

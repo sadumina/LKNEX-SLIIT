@@ -6,7 +6,10 @@ import secrets
 import sqlite3
 import time
 
-from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
+from fastapi import APIRouter, Depends, HTTPException, Request, Response, Security, status
+from fastapi.security import HTTPAuthorizationCredentials
+
+from app.api.dependencies import require_account, session_bearer
 from fastapi.exceptions import RequestValidationError
 from fastapi.routing import APIRoute
 
@@ -139,3 +142,19 @@ def login(
         access_token=token,
         expires_in=SESSION_TTL_SECONDS,
     )
+
+
+@router.get("/me", response_model=RegisteredUser)
+def me(account: RegisteredUser = Depends(require_account)) -> RegisteredUser:
+    return account
+
+
+@router.post("/logout", status_code=status.HTTP_204_NO_CONTENT)
+def logout(
+    credentials: HTTPAuthorizationCredentials = Security(session_bearer),
+    connection: sqlite3.Connection = Depends(db.get_db),
+):
+    token_hash = hashlib.sha256(credentials.credentials.encode("utf-8")).hexdigest()
+    with connection:
+        connection.execute("DELETE FROM user_sessions WHERE token_hash = ?", (token_hash,))
+    return Response(status_code=status.HTTP_204_NO_CONTENT)

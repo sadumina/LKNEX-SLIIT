@@ -115,3 +115,12 @@ def require_admin(
             detail="Admin access required",
         )
     return role
+
+
+def require_review_account(
+    account: RegisteredUser = Depends(require_account),
+) -> RegisteredUser:
+    """Allow HR reviewers and administrators to manage held responses."""
+    if account.role not in ("hr", "admin"):
+        raise HTTPException(status_code=403, detail="HR or admin access required")
+    return account

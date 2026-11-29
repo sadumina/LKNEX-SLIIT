@@ -56,6 +56,7 @@ CREATE INDEX IF NOT EXISTS idx_user_sessions_expiry ON user_sessions(expires_at)
 
 CREATE TABLE IF NOT EXISTS verification_runs (
     run_id       TEXT PRIMARY KEY,
+    user_id      INTEGER REFERENCES users(id),
     created_at   TEXT NOT NULL,
     completed_at TEXT,
     mode         TEXT NOT NULL CHECK (mode IN {_in(MODES)}),
@@ -66,6 +67,8 @@ CREATE TABLE IF NOT EXISTS verification_runs (
     action       TEXT CHECK (action IN {_in(ACTIONS)}),
     risk_level   TEXT CHECK (risk_level IN {_in(RISK_LEVELS)}),
     status       TEXT NOT NULL DEFAULT 'running' CHECK (status IN {_in(RUN_STATUSES)}),
+    current_stage TEXT NOT NULL DEFAULT 'intake',
+    progress      INTEGER NOT NULL DEFAULT 0,
     latency_ms   INTEGER,
     llm_calls    INTEGER,
     cost_usd     REAL
@@ -79,6 +82,7 @@ CREATE TABLE IF NOT EXISTS claim_results (
     verdict            TEXT NOT NULL CHECK (verdict IN {_in(VERDICTS)}),
     confidence         REAL,
     evidence_chunk_ids TEXT,
+    citations          TEXT,
     UNIQUE (run_id, claim_id)
 );
 
@@ -190,6 +194,16 @@ def init_db(conn: sqlite3.Connection) -> None:
             conn.execute(f"ALTER TABLE users ADD COLUMN {_USER_ROLE_COLUMN}")
         if "role" in columns:
             conn.execute("ALTER TABLE users DROP COLUMN role")
+        run_columns = {column["name"] for column in conn.execute("PRAGMA table_info(verification_runs)")}
+        if "user_id" not in run_columns:
+            conn.execute("ALTER TABLE verification_runs ADD COLUMN user_id INTEGER REFERENCES users(id)")
+        if "current_stage" not in run_columns:
+            conn.execute("ALTER TABLE verification_runs ADD COLUMN current_stage TEXT NOT NULL DEFAULT 'intake'")
+        if "progress" not in run_columns:
+            conn.execute("ALTER TABLE verification_runs ADD COLUMN progress INTEGER NOT NULL DEFAULT 0")
+        claim_columns = {column["name"] for column in conn.execute("PRAGMA table_info(claim_results)")}
+        if "citations" not in claim_columns:
+            conn.execute("ALTER TABLE claim_results ADD COLUMN citations TEXT")
 
 
 def get_db() -> Iterator[sqlite3.Connection]:
@@ -213,16 +227,30 @@ def start_run(
     question: str | None = None,
     draft_answer: str | None = None,
     run_id: str | None = None,
+    user_id: int | None = None,
 ) -> str:
     """Create the run row at intake. Events and claims need this row to exist first (foreign key)."""
     run_id = run_id or new_run_id()
     with conn:  # commits on success, rolls back on error
         conn.execute(
-            "INSERT INTO verification_runs (run_id, created_at, mode, user_role, question, draft_answer, status) "
-            "VALUES (?, ?, ?, ?, ?, ?, 'running')",
-            (run_id, utc_now(), mode, user_role, question, draft_answer),
+            "INSERT INTO verification_runs (run_id, user_id, created_at, mode, user_role, question, draft_answer, status) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, 'running')",
+            (run_id, user_id, utc_now(), mode, user_role, question, draft_answer),
         )
     return run_id
+
+
+def update_run_stage(conn: sqlite3.Connection, run_id: str, stage: str, progress: int) -> None:
+    with conn:
+        conn.execute(
+            "UPDATE verification_runs SET current_stage = ?, progress = ? WHERE run_id = ?",
+            (stage, max(0, min(100, progress)), run_id),
+        )
+
+
+def update_run_draft(conn: sqlite3.Connection, run_id: str, draft_answer: str) -> None:
+    with conn:
+        conn.execute("UPDATE verification_runs SET draft_answer = ? WHERE run_id = ?", (draft_answer, run_id))
 
 
 def finish_run(
@@ -239,7 +267,7 @@ def finish_run(
     """Record the policy decision and the measured latency and cost."""
     with conn:
         cur = conn.execute(
-            "UPDATE verification_runs SET completed_at = ?, status = 'completed', action = ?, final_answer = ?, "
+            "UPDATE verification_runs SET completed_at = ?, status = 'completed', current_stage = 'completed', progress = 100, action = ?, final_answer = ?, "
             "risk_level = ?, latency_ms = ?, llm_calls = ?, cost_usd = ? WHERE run_id = ?",
             (
                 utc_now(),
@@ -292,6 +320,14 @@ def list_runs(
     return [dict(r) for r in conn.execute(sql, params)]
 
 
+def list_user_runs(conn: sqlite3.Connection, user_id: int, limit: int = 50) -> list[dict]:
+    rows = conn.execute(
+        "SELECT * FROM verification_runs WHERE user_id = ? ORDER BY created_at DESC, rowid DESC LIMIT ?",
+        (user_id, limit),
+    )
+    return [dict(row) for row in rows]
+
+
 def action_counts(conn: sqlite3.Connection) -> dict[str, int]:
     """How many runs ended in each action. Feeds the dashboard chart."""
     rows = conn.execute(
@@ -318,16 +354,17 @@ def save_claim_results(
             c["verdict"],
             c.get("confidence"),
             _to_json(c.get("evidence_chunk_ids", [])),
+            _to_json(c.get("citations", [])),
         )
         for c in claims
     ]
     with conn:
         conn.executemany(
-            "INSERT INTO claim_results (run_id, claim_id, claim_text, verdict, confidence, evidence_chunk_ids) "
-            "VALUES (?, ?, ?, ?, ?, ?) "
+            "INSERT INTO claim_results (run_id, claim_id, claim_text, verdict, confidence, evidence_chunk_ids, citations) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?) "
             "ON CONFLICT (run_id, claim_id) DO UPDATE SET claim_text = excluded.claim_text, "
             "verdict = excluded.verdict, confidence = excluded.confidence, "
-            "evidence_chunk_ids = excluded.evidence_chunk_ids",
+            "evidence_chunk_ids = excluded.evidence_chunk_ids, citations = excluded.citations",
             rows,
         )
     return len(rows)
@@ -341,6 +378,7 @@ def get_claim_results(conn: sqlite3.Connection, run_id: str) -> list[dict]:
     for row in rows:
         item = dict(row)
         item["evidence_chunk_ids"] = _from_json(item["evidence_chunk_ids"]) or []
+        item["citations"] = _from_json(item.get("citations")) or []
         results.append(item)
     return results
 
@@ -398,6 +436,39 @@ def list_pending_reviews(conn: sqlite3.Connection) -> list[dict]:
     return [dict(r) for r in rows]
 
 
+def list_reviews(conn: sqlite3.Connection, status: str | None = None) -> list[dict]:
+    """Review queue with enough run metadata for the reviewer workspace."""
+    sql = (
+        "SELECT h.*, r.question, r.draft_answer, r.final_answer, r.risk_level, "
+        "r.user_role, r.action, r.created_at AS run_created_at "
+        "FROM human_reviews h JOIN verification_runs r ON r.run_id = h.run_id"
+    )
+    params: tuple = ()
+    if status is not None:
+        sql += " WHERE h.status = ?"
+        params = (status,)
+    sql += " ORDER BY CASE h.status WHEN 'pending' THEN 0 ELSE 1 END, h.review_id DESC"
+    return [dict(row) for row in conn.execute(sql, params)]
+
+
+def get_review(conn: sqlite3.Connection, review_id: int) -> dict | None:
+    rows = [row for row in list_reviews(conn) if row["review_id"] == review_id]
+    return rows[0] if rows else None
+
+
+def review_counts(conn: sqlite3.Connection) -> dict[str, int]:
+    """Aggregate review workload without exposing case contents."""
+    result = {"pending": 0, "resolved": 0, "high_risk_pending": 0, "medium_risk_pending": 0}
+    for row in conn.execute(
+        "SELECT h.status, r.risk_level, COUNT(*) AS total FROM human_reviews h "
+        "JOIN verification_runs r ON r.run_id = h.run_id GROUP BY h.status, r.risk_level"
+    ):
+        result[row["status"]] += row["total"]
+        if row["status"] == "pending" and row["risk_level"] in ("high", "medium"):
+            result[f"{row['risk_level']}_risk_pending"] += row["total"]
+    return result
+
+
 def resolve_human_review(
     conn: sqlite3.Connection,
     review_id: int,
@@ -405,16 +476,42 @@ def resolve_human_review(
     reviewer: str,
     decision: str,
     notes: str | None = None,
+    corrected_answer: str | None = None,
 ) -> None:
     """Close a pending review. A review can only be resolved once."""
+    if decision == "correct" and not (corrected_answer or "").strip():
+        raise ValueError("A corrected answer is required for a correction decision")
     with conn:
+        review = conn.execute(
+            "SELECT h.run_id, r.draft_answer FROM human_reviews h "
+            "JOIN verification_runs r ON r.run_id = h.run_id "
+            "WHERE h.review_id = ? AND h.status = 'pending'",
+            (review_id,),
+        ).fetchone()
+        if review is None:
+            raise ValueError(f"Review {review_id} does not exist or is already resolved")
         cur = conn.execute(
             "UPDATE human_reviews SET status = 'resolved', reviewer = ?, decision = ?, notes = ?, resolved_at = ? "
             "WHERE review_id = ? AND status = 'pending'",
             (reviewer, decision, notes, utc_now(), review_id),
         )
-    if cur.rowcount == 0:
-        raise ValueError(f"Review {review_id} does not exist or is already resolved")
+        final_answer = (
+            review["draft_answer"] if decision == "approve"
+            else corrected_answer.strip() if decision == "correct"
+            else None
+        )
+        conn.execute(
+            "UPDATE verification_runs SET action = ?, final_answer = ?, current_stage = 'review_resolved', "
+            "progress = 100, completed_at = ? WHERE run_id = ?",
+            (decision, final_answer, utc_now(), review["run_id"]),
+        )
+        _insert_event(
+            conn,
+            review["run_id"],
+            "human_review",
+            "review_resolved",
+            {"reviewer": reviewer, "decision": decision, "notes": notes},
+        )
 
 
 # Benchmark results

@@ -94,6 +94,17 @@ def test_account_roles_and_session_expiry(account_headers):
         connection.close()
 
 
+def test_me_and_logout_revoke_session(account_headers):
+    me = client.get("/api/auth/me", headers=account_headers)
+    assert me.status_code == 200
+    assert me.json()["email"] == "account@example.com"
+    assert me.json()["role"] == "user"
+
+    logout = client.post("/api/auth/logout", headers=account_headers)
+    assert logout.status_code == 204
+    assert client.get("/api/auth/me", headers=account_headers).status_code == 401
+
+
 @pytest.mark.parametrize(
     ("domain", "role", "env_var", "history_status", "stats_status"),
     [

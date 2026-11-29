@@ -3,6 +3,7 @@
 """Deterministic policy rules for final workflow routing."""
 
 from app.schemas.decision import (
+    AccessDecision,
     CorrectionStatus,
     FinalAction,
     PolicyDecision,
@@ -21,6 +22,7 @@ class PolicyDecisionEngine:
         security_report: SecurityReport | None,
         workflow_error: WorkflowError | None = None,
         correction_status: CorrectionStatus | None = None,
+        access_decision: AccessDecision | None = None,
     ) -> PolicyDecision:
         correction_status = correction_status or CorrectionStatus()
 
@@ -30,6 +32,18 @@ class PolicyDecisionEngine:
             return PolicyDecision(
                 action=FinalAction.BLOCK,
                 reason="High security risk detected; response release is blocked.",
+                reason_code="security_risk",
+            )
+
+        if access_decision is not None and not access_decision.allowed:
+            return PolicyDecision(
+                action=FinalAction.BLOCK,
+                reason=(
+                    "You do not have access to the requested resource. "
+                    "No restricted information was retrieved or shared."
+                ),
+                reason_code="access_denied",
+                required_roles=access_decision.required_roles,
             )
 
         if workflow_error is not None:
@@ -109,6 +123,7 @@ def run(state: dict, engine: PolicyDecisionEngine | None = None) -> dict:
         security_report=state.get("security_report"),
         workflow_error=state.get("workflow_error"),
         correction_status=state.get("correction_status"),
+        access_decision=state.get("access_decision"),
     )
     return {
         "policy_decision": decision,

@@ -45,6 +45,8 @@ class VerificationService:
         mode: str = "multi_agent",
         claim_llm=None,
         retriever=None,
+        run_id: str | None = None,
+        user_id: int | None = None,
     ) -> WorkflowResultResponse:
         """Run extraction, retrieval, verification, security, and policy routing."""
         extraction = claim_extraction.run(
@@ -52,10 +54,32 @@ class VerificationService:
             llm=claim_llm,
         )
         claims = extraction["claims"]
-        retrieved = evidence_retrieval.run(
-            {"claims": claims, "user": {"role": user_role}},
-            retriever=retriever,
-        )["evidence"]
+        active_retriever = retriever or evidence_retrieval.get_retriever()
+        access_decision = evidence_retrieval.assess_question_access(
+            question, user_role, active_retriever
+        )
+        if run_id:
+            db.update_run_stage(self.connection, run_id, "evidence_retrieval", 35)
+        if access_decision.allowed:
+            retrieved = evidence_retrieval.run(
+                {"claims": claims, "user": {"role": user_role}},
+                retriever=active_retriever,
+            )["evidence"]
+        else:
+            retrieved = {claim.claim_id: [] for claim in claims}
+            if run_id:
+                db.log_event(
+                    self.connection,
+                    run_id,
+                    "authorization",
+                    "retrieval_denied",
+                    {
+                        "reason_code": access_decision.reason_code,
+                        "resource_classification": access_decision.resource_classification,
+                        "required_roles": access_decision.required_roles,
+                        "restricted_records_retrieved": 0,
+                    },
+                )
 
         # Retrieval groups chunks by claim. Downstream security and verification
         # scan a single deduplicated list while verdicts retain claim IDs.
@@ -74,6 +98,9 @@ class VerificationService:
             claims=claims,
             evidence_chunks=evidence_chunks,
             mode=mode,
+            run_id=run_id,
+            user_id=user_id,
+            access_decision=access_decision,
         )
 
     def verify_prepared(
@@ -85,17 +112,25 @@ class VerificationService:
         claims: list[Claim],
         evidence_chunks: list[EvidenceChunk],
         mode: str = "multi_agent",
+        run_id: str | None = None,
+        user_id: int | None = None,
+        access_decision=None,
     ) -> WorkflowResultResponse:
         """Verify a response after upstream claim extraction and retrieval."""
         started = time.perf_counter()
         llm_calls_before = len(get_call_log())
-        run_id = db.start_run(
-            self.connection,
-            mode=mode,
-            user_role=user_role,
-            question=question,
-            draft_answer=draft_answer,
-        )
+        if run_id is None:
+            run_id = db.start_run(
+                self.connection,
+                mode=mode,
+                user_role=user_role,
+                question=question,
+                draft_answer=draft_answer,
+                user_id=user_id,
+            )
+        else:
+            db.update_run_draft(self.connection, run_id, draft_answer)
+        db.update_run_stage(self.connection, run_id, "verification", 55)
         db.log_event(
             self.connection,
             run_id,
@@ -113,6 +148,7 @@ class VerificationService:
         )
         state["claims"] = claims
         state["evidence_chunks"] = evidence_chunks
+        state["access_decision"] = access_decision
 
         try:
             result = self.graph.invoke(state)
@@ -143,6 +179,20 @@ class VerificationService:
                     "evidence_chunk_ids": [
                         source.chunk_id for source in verdict.source_references
                     ],
+                    "citations": [
+                        {
+                            "chunk_id": source.chunk_id,
+                            "document_id": source.document_id,
+                            "document_title": source.doc_title,
+                            "section_id": source.section_id,
+                            "page": source.page,
+                            "document_version": source.document_version,
+                            "document_status": source.document_status,
+                            "effective_date": source.effective_date,
+                            "excerpt": source.text,
+                        }
+                        for source in verdict.source_references
+                    ],
                 }
             )
         db.save_claim_results(self.connection, response.run_id, rows)
@@ -164,7 +214,18 @@ class VerificationService:
             response.run_id,
             "security_assessment",
             "security_completed",
-            {"risk": security.overall_risk.value, "findings": len(security.findings)},
+            {
+                "risk": security.overall_risk.value,
+                "findings": [
+                    {
+                        "type": finding.finding_type.value,
+                        "severity": finding.severity.value,
+                        "rule_id": finding.rule_id,
+                        "description": finding.description,
+                    }
+                    for finding in security.findings
+                ],
+            },
         )
         db.log_event(
             self.connection,
@@ -174,6 +235,13 @@ class VerificationService:
             {
                 "action": response.action.value,
                 "reason": response.decision_reason,
+                "reason_code": state["policy_decision"].reason_code,
+                "required_roles": state["policy_decision"].required_roles,
+                "restricted_records_retrieved": (
+                    state.get("access_decision").restricted_records_retrieved
+                    if state.get("access_decision") is not None
+                    else 0
+                ),
             },
         )
         if response.action == FinalAction.HUMAN_REVIEW:
@@ -219,6 +287,10 @@ class VerificationService:
                     section_id=source.section_id,
                     page=source.page,
                     document_version=source.document_version,
+                    document_title=source.doc_title,
+                    document_status=source.document_status,
+                    effective_date=source.effective_date,
+                    excerpt=source.text,
                 )
                 for source in verdict.source_references
             ]
