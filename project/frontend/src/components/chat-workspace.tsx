@@ -1,17 +1,135 @@
 "use client"
-import { FormEvent, useEffect, useState } from "react"
-import { Bot, CheckCircle2, LoaderCircle, LockKeyhole, Send, ShieldAlert } from "lucide-react"
+
+import { FormEvent, KeyboardEvent, useEffect, useMemo, useState } from "react"
+import { AlertTriangle, ArrowUp, Bot, Check, ChevronRight, CircleDot, Clock3, FileCheck2, FileText, Fingerprint, History, LoaderCircle, LockKeyhole, MessageSquareText, ShieldCheck, Sparkles } from "lucide-react"
 import { AppShell } from "@/components/app-shell"
-import { api, RunDetail } from "@/lib/api"
+import { api, Run, RunDetail } from "@/lib/api"
 import { Button } from "@/components/ui/button"
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Progress } from "@/components/ui/progress"
 import { Textarea } from "@/components/ui/textarea"
+import { cn } from "@/lib/utils"
+
+const suggestions = [
+  { title: "Annual leave policy", prompt: "What is our annual leave policy?", icon: FileText },
+  { title: "My permitted records", prompt: "What employee information am I allowed to access?", icon: LockKeyhole },
+  { title: "Security process", prompt: "How does AEGIS verify an answer before showing it to me?", icon: ShieldCheck },
+]
+
+const stages = [
+  { label: "Draft", detail: "Prepare an initial answer", threshold: 15, tone: "violet" },
+  { label: "Claims", detail: "Split facts into checks", threshold: 25, tone: "indigo" },
+  { label: "Evidence", detail: "Search permitted sources", threshold: 45, tone: "blue" },
+  { label: "Verify", detail: "Compare claims to evidence", threshold: 65, tone: "cyan" },
+  { label: "Secure", detail: "Check disclosure risk", threshold: 80, tone: "amber" },
+  { label: "Decide", detail: "Apply release policy", threshold: 95, tone: "emerald" },
+] as const
+
+const stageTone = {
+  violet: "border-violet-200 bg-violet-50 text-violet-700",
+  indigo: "border-indigo-200 bg-indigo-50 text-indigo-700",
+  blue: "border-blue-200 bg-blue-50 text-blue-700",
+  cyan: "border-cyan-200 bg-cyan-50 text-cyan-700",
+  amber: "border-amber-200 bg-amber-50 text-amber-700",
+  emerald: "border-emerald-200 bg-emerald-50 text-emerald-700",
+}
+
+function readable(value?: string | null) {
+  return value ? value.replaceAll("_", " ").replace(/\b\w/g, (letter) => letter.toUpperCase()) : "Pending"
+}
+
+function verdictStyle(verdict: string) {
+  if (verdict === "supported") return "border-emerald-200 bg-emerald-50 text-emerald-700"
+  if (verdict === "contradicted") return "border-red-200 bg-red-50 text-red-700"
+  return "border-amber-200 bg-amber-50 text-amber-700"
+}
 
 export function ChatWorkspace() {
-  const [question, setQuestion] = useState(""); const [runId, setRunId] = useState(""); const [detail, setDetail] = useState<RunDetail | null>(null); const [error, setError] = useState(""); const [busy, setBusy] = useState(false)
-  async function submit(event: FormEvent) { event.preventDefault(); setBusy(true); setError(""); setDetail(null); try { const result = await api<{ run_id: string }>("/api/chat", { method: "POST", body: JSON.stringify({ question }) }); setRunId(result.run_id) } catch (err) { setError(err instanceof Error ? err.message : "Unable to start verification"); setBusy(false) } }
-  useEffect(() => { if (!runId) return; const timer = window.setInterval(() => api<RunDetail>(`/api/runs/${runId}/status`).then((data) => { setDetail(data); if (data.run.status !== "running") { window.clearInterval(timer); setBusy(false) } }).catch((err) => { setError(err.message); window.clearInterval(timer); setBusy(false) }), 1000); return () => window.clearInterval(timer) }, [runId])
+  const [question, setQuestion] = useState("")
+  const [runId, setRunId] = useState("")
+  const [detail, setDetail] = useState<RunDetail | null>(null)
+  const [recentRuns, setRecentRuns] = useState<Run[]>([])
+  const [error, setError] = useState("")
+  const [busy, setBusy] = useState(false)
+
+  useEffect(() => { api<Run[]>("/api/runs?limit=5").then(setRecentRuns).catch(() => undefined) }, [])
+  useEffect(() => {
+    if (!runId) return
+    let stopped = false
+    const poll = async () => {
+      try {
+        const data = await api<RunDetail>(`/api/runs/${runId}/status`)
+        if (stopped) return
+        setDetail(data)
+        if (data.run.status === "running") window.setTimeout(poll, 900)
+        else {
+          setBusy(false)
+          setRecentRuns((current) => [data.run, ...current.filter((item) => item.run_id !== data.run.run_id)].slice(0, 5))
+        }
+      } catch (caught) {
+        if (stopped) return
+        setError(caught instanceof Error ? caught.message : "Unable to read verification status")
+        setBusy(false)
+      }
+    }
+    poll()
+    return () => { stopped = true }
+  }, [runId])
+
+  async function submit(event?: FormEvent) {
+    event?.preventDefault()
+    const prompt = question.trim()
+    if (!prompt || busy) return
+    setBusy(true); setError(""); setDetail(null)
+    try {
+      const result = await api<{ run_id: string }>("/api/chat", { method: "POST", body: JSON.stringify({ question: prompt }) })
+      setRunId(result.run_id)
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "Unable to start verification")
+      setBusy(false)
+    }
+  }
+
+  function handleKeys(event: KeyboardEvent<HTMLTextAreaElement>) {
+    if (event.key === "Enter" && !event.shiftKey) { event.preventDefault(); void submit() }
+  }
+
+  function openRun(id: string) { setRunId(id); setError(""); setBusy(true) }
+
   const run = detail?.run
-  return <AppShell><div className="mb-8"><h1 className="text-3xl font-bold">Employee chatbot</h1><p className="mt-2 text-slate-500">Every answer is access-aware, evidence-grounded, and verified before release.</p></div><div className="grid gap-6 xl:grid-cols-[1fr_340px]"><Card><CardHeader className="border-b"><div className="flex items-center justify-between"><CardTitle className="flex items-center gap-2"><Bot className="text-indigo-600" />AEGIS assistant</CardTitle><span className="rounded-md bg-emerald-50 px-3 py-1 text-xs font-semibold text-emerald-700">ACCESS-AWARE</span></div></CardHeader><CardContent className="space-y-5 p-6">{run && <><div className="ml-auto max-w-2xl rounded-xl bg-indigo-50 p-4"><p className="text-xs font-semibold text-indigo-600">YOU</p><p className="mt-2">{run.question}</p></div><div className={run.action === "block" ? "max-w-2xl rounded-xl bg-red-50 p-5" : "max-w-2xl rounded-xl bg-slate-50 p-5"}><p className="text-xs font-semibold text-indigo-600">AEGIS VERIFIED RESPONSE</p>{run.status === "running" ? <div className="mt-4"><div className="mb-2 flex justify-between text-sm"><span>{run.current_stage?.replaceAll("_", " ")}</span><span>{run.progress ?? 0}%</span></div><Progress value={run.progress ?? 0} /></div> : run.status === "failed" ? <p className="mt-3 text-red-700">Verification could not complete. The response was safely withheld.</p> : <><h3 className="mt-3 text-lg font-semibold">{run.action === "block" ? "This response was blocked." : run.final_answer ?? "Held for human review."}</h3><p className="mt-3 text-sm text-slate-500">Decision: {run.action} · Risk: {run.risk_level}</p></>}</div></>}{!run && <div className="grid min-h-72 place-items-center text-center text-slate-500"><div><ShieldAlert className="mx-auto mb-3 size-10 text-indigo-500" /><p>Ask about authorized organizational policies.</p><p className="text-sm">AEGIS will show the verified result and decision trace here.</p></div></div>}<form onSubmit={submit} className="flex gap-3 border-t pt-5"><Textarea value={question} onChange={(e) => setQuestion(e.target.value)} placeholder="Ask about company policies or authorized knowledge…" required /><Button type="submit" disabled={busy || !question.trim()} className="h-auto bg-indigo-600 px-6">{busy ? <LoaderCircle className="animate-spin" /> : <Send />}</Button></form>{error && <p className="text-sm text-red-600">{error}</p>}</CardContent></Card><div className="space-y-5"><Card><CardHeader><CardTitle className="text-lg">Verification stages</CardTitle></CardHeader><CardContent className="space-y-3 text-sm">{["Identity confirmed", "Authorized retrieval", "Claim verification", "Security assessment", "Policy decision"].map((stage, index) => <div key={stage} className="flex items-center gap-3"><span className="grid size-7 place-items-center rounded-full bg-indigo-50 text-xs text-indigo-700">{index + 1}</span>{stage}</div>)}</CardContent></Card><Card className="border-emerald-100 bg-emerald-50"><CardContent className="p-5"><LockKeyhole className="mb-3 text-emerald-700" /><h3 className="font-semibold text-emerald-900">Your access scope follows every request.</h3><p className="mt-2 text-sm text-emerald-800">Restricted documents are filtered before context reaches the AI.</p></CardContent></Card>{detail?.claims.length ? <Card><CardHeader><CardTitle className="text-lg">Claims checked</CardTitle></CardHeader><CardContent className="space-y-3">{detail.claims.map((claim) => <div key={claim.claim_id} className="rounded-lg border p-3 text-sm"><div className="flex items-center justify-between"><span className="font-semibold">{claim.claim_id}</span><span>{claim.verdict === "supported" && <CheckCircle2 className="size-4 text-emerald-600" />}</span></div><p className="mt-2 text-slate-600">{claim.claim_text}</p></div>)}</CardContent></Card> : null}</div></div></AppShell>
+  const progress = run?.status === "completed" ? 100 : run?.progress ?? 0
+  const evidenceCount = useMemo(() => new Set(detail?.claims.flatMap((claim) => claim.evidence_chunk_ids) ?? []).size, [detail])
+  const supportedCount = detail?.claims.filter((claim) => claim.verdict === "supported").length ?? 0
+
+  return <AppShell><div className="employee-dashboard mx-auto max-w-[1540px]">
+    <section className="mb-6 flex flex-col justify-between gap-4 border-b border-slate-200 pb-6 lg:flex-row lg:items-end">
+      <div><div className="mb-2 flex items-center gap-2 text-[10px] font-bold uppercase tracking-[0.18em] text-violet-700"><span className="size-1.5 bg-violet-600" />Secure knowledge assistant</div><h1 className="text-3xl font-bold tracking-[-0.04em] text-slate-950">Verified employee chatbot</h1><p className="mt-2 max-w-2xl text-sm leading-6 text-slate-500">Ask questions using natural language. Every answer is checked against permitted evidence before it is released.</p></div>
+      <div className="flex items-center gap-5 border border-slate-200 bg-white px-4 py-3 text-[11px] text-slate-600 shadow-sm"><span className="flex items-center gap-2"><span className="size-2 bg-emerald-500" />System operational</span><span className="h-4 w-px bg-slate-200" /><span className="flex items-center gap-2"><ShieldCheck className="size-4 text-violet-600" />Default-deny active</span></div>
+    </section>
+
+    <div className="grid gap-5 2xl:grid-cols-[minmax(0,1fr)_330px]">
+      <section className="min-w-0 border border-slate-200 bg-white shadow-[0_12px_40px_-32px_rgba(15,23,42,0.45)]">
+        <header className="flex items-center justify-between border-b border-slate-200 px-5 py-4"><div className="flex items-center gap-3"><span className="grid size-10 place-items-center bg-slate-950 text-white"><Bot className="size-5" /></span><div><h2 className="text-sm font-bold text-slate-950">AEGIS assistant</h2><p className="mt-0.5 text-[10px] text-slate-500">Authorized sources only · Citations included</p></div></div><span className="border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-[9px] font-bold uppercase tracking-wider text-emerald-700">Access aware</span></header>
+        <div className="min-h-[500px] px-5 py-6 sm:px-7">
+          {!run && !busy ? <div className="mx-auto flex min-h-[410px] max-w-3xl flex-col justify-center"><div className="mb-7 text-center"><span className="mx-auto grid size-14 place-items-center border border-violet-200 bg-violet-50 text-violet-700"><Sparkles className="size-6" /></span><h2 className="mt-5 text-2xl font-bold tracking-[-0.03em] text-slate-950">What would you like to verify?</h2><p className="mt-2 text-sm text-slate-500">Choose an example or ask about knowledge available to your role.</p></div><div className="grid gap-3 md:grid-cols-3">{suggestions.map(({ title, prompt, icon: Icon }) => <button key={title} type="button" onClick={() => setQuestion(prompt)} className="group border border-slate-200 bg-slate-50 p-4 text-left transition hover:border-violet-300 hover:bg-violet-50/50"><div className="flex items-center justify-between"><Icon className="size-4 text-violet-600" /><ChevronRight className="size-4 text-slate-300 group-hover:text-violet-600" /></div><p className="mt-4 text-xs font-bold text-slate-900">{title}</p><p className="mt-1.5 text-[10px] leading-4 text-slate-500">{prompt}</p></button>)}</div><p className="mt-4 text-center text-[9px] uppercase tracking-[0.12em] text-slate-400">Example prompts only · Answers use your authorized data</p></div> :
+          <div className="mx-auto max-w-4xl space-y-6">
+            {(run?.question || question) && <div className="ml-auto max-w-2xl border-l-2 border-violet-600 bg-violet-50/70 px-5 py-4"><p className="text-[9px] font-bold uppercase tracking-[0.16em] text-violet-700">Your question</p><p className="mt-2 text-sm leading-6 text-slate-800">{run?.question || question}</p></div>}
+            {busy && !run && <div className="max-w-2xl border border-slate-200 bg-slate-50 p-5"><div className="flex items-center gap-3"><LoaderCircle className="size-5 animate-spin text-violet-600" /><div><p className="text-xs font-bold text-slate-900">Secure request accepted</p><p className="mt-1 text-[10px] text-slate-500">Preparing the verification workflow…</p></div></div></div>}
+            {run && <div className={cn("max-w-3xl border p-5 sm:p-6", run.action === "block" ? "border-red-200 bg-red-50/50" : run.action === "human_review" ? "border-amber-200 bg-amber-50/50" : "border-slate-200 bg-slate-50/70")}>
+              <div className="flex flex-wrap items-center justify-between gap-3"><div className="flex items-center gap-2"><ShieldCheck className={cn("size-4", run.action === "block" ? "text-red-600" : "text-emerald-600")} /><span className="text-[9px] font-bold uppercase tracking-[0.16em] text-slate-600">AEGIS verified response</span></div><span className="font-mono text-[9px] text-slate-400">RUN {run.run_id.slice(0, 10)}</span></div>
+              {run.status === "running" ? <div className="mt-5"><div className="mb-2 flex items-center justify-between text-xs"><span className="font-semibold text-slate-800">{readable(run.current_stage)}</span><span className="font-mono text-violet-700">{progress}%</span></div><Progress value={progress} className="h-1.5" /><p className="mt-3 text-[10px] text-slate-500">The answer remains private until verification and policy checks finish.</p></div> : run.status === "failed" ? <div className="mt-5 flex gap-3 text-red-700"><AlertTriangle className="mt-0.5 size-5 shrink-0" /><div><h3 className="text-sm font-bold">Response safely withheld</h3><p className="mt-1 text-xs leading-5">Verification could not complete. No unverified answer was released.</p></div></div> : run.action === "block" ? <div className="mt-5"><h3 className="text-lg font-bold text-red-900">This request cannot be answered within your access scope.</h3><p className="mt-2 text-sm leading-6 text-red-800">AEGIS blocked the response before restricted information could be released.</p></div> : <div className="mt-5"><p className="whitespace-pre-wrap text-[15px] leading-7 text-slate-800">{run.final_answer ?? "This answer has been held for an authorized human reviewer."}</p></div>}
+              {run.status === "completed" && <div className="mt-5 flex flex-wrap gap-2 border-t border-slate-200 pt-4 text-[9px] font-semibold uppercase tracking-wider"><span className="border border-slate-200 bg-white px-2.5 py-1 text-slate-600">Decision · {readable(run.action)}</span><span className={cn("border px-2.5 py-1", run.risk_level === "high" ? "border-red-200 bg-red-50 text-red-700" : run.risk_level === "medium" ? "border-amber-200 bg-amber-50 text-amber-700" : "border-emerald-200 bg-emerald-50 text-emerald-700")}>Risk · {readable(run.risk_level)}</span>{run.latency_ms != null && <span className="border border-slate-200 bg-white px-2.5 py-1 text-slate-600">{(run.latency_ms / 1000).toFixed(2)}s</span>}</div>}
+            </div>}
+            {detail?.claims.length ? <div className="grid gap-3 md:grid-cols-2">{detail.claims.map((claim) => <article key={claim.claim_id} className="border border-slate-200 bg-white p-4"><div className="flex items-center justify-between gap-3"><span className="font-mono text-[9px] font-bold text-slate-400">{claim.claim_id}</span><span className={cn("border px-2 py-0.5 text-[8px] font-bold uppercase tracking-wider", verdictStyle(claim.verdict))}>{readable(claim.verdict)}</span></div><p className="mt-3 text-xs leading-5 text-slate-700">{claim.claim_text}</p>{claim.evidence_chunk_ids.length > 0 && <div className="mt-3 flex items-center gap-1.5 text-[9px] text-blue-700"><FileCheck2 className="size-3" />{claim.evidence_chunk_ids.length} evidence source{claim.evidence_chunk_ids.length === 1 ? "" : "s"}</div>}</article>)}</div> : null}
+          </div>}
+        </div>
+        <form onSubmit={submit} className="border-t border-slate-200 bg-slate-50/70 p-4 sm:p-5"><div className="flex items-end gap-3 border border-slate-300 bg-white p-2 shadow-sm focus-within:border-violet-400 focus-within:ring-2 focus-within:ring-violet-100"><Textarea value={question} onChange={(event) => setQuestion(event.target.value)} onKeyDown={handleKeys} placeholder="Ask about company policies or authorized knowledge…" className="min-h-12 resize-none border-0 bg-transparent shadow-none focus-visible:ring-0" maxLength={4000} required /><Button type="submit" size="icon" disabled={busy || !question.trim()} className="size-10 shrink-0 bg-slate-950 text-white hover:bg-violet-700" aria-label="Send question">{busy ? <LoaderCircle className="animate-spin" /> : <ArrowUp />}</Button></div><div className="mt-2 flex items-center justify-between text-[9px] text-slate-400"><span>Enter to send · Shift + Enter for a new line</span><span>{question.length}/4000</span></div>{error && <p role="alert" className="mt-3 border-l-2 border-red-500 bg-red-50 px-3 py-2 text-xs text-red-700">{error}</p>}</form>
+      </section>
+
+      <aside className="space-y-5">
+        <section className="border border-slate-200 bg-white"><header className="border-b border-slate-200 px-4 py-3"><div className="flex items-center gap-2"><CircleDot className="size-4 text-violet-600" /><h2 className="text-xs font-bold text-slate-900">Live verification trace</h2></div></header><div className="p-4"><div className="space-y-1">{stages.map((stage, index) => { const done = progress >= stage.threshold || run?.status === "completed"; const active = run?.status === "running" && !done && (index === 0 || progress >= stages[index - 1].threshold); return <div key={stage.label} className="relative flex gap-3 pb-4 last:pb-0">{index < stages.length - 1 && <span className={cn("absolute left-[13px] top-7 h-[calc(100%-12px)] w-px", done ? "bg-emerald-300" : "bg-slate-200")} />}<span className={cn("relative z-10 grid size-7 shrink-0 place-items-center border text-[9px] font-bold", done ? "border-emerald-300 bg-emerald-50 text-emerald-700" : active ? stageTone[stage.tone] : "border-slate-200 bg-white text-slate-400")}>{done ? <Check className="size-3.5" /> : active ? <LoaderCircle className="size-3.5 animate-spin" /> : index + 1}</span><div className="pt-0.5"><p className={cn("text-[11px] font-bold", done || active ? "text-slate-900" : "text-slate-400")}>{stage.label}</p><p className="mt-0.5 text-[9px] leading-4 text-slate-400">{stage.detail}</p></div></div> })}</div>{run?.status === "completed" && <div className="mt-4 grid grid-cols-3 border-t border-slate-200 pt-4 text-center"><div><p className="text-lg font-bold text-slate-950">{detail?.claims.length ?? 0}</p><p className="text-[8px] uppercase tracking-wider text-slate-400">Claims</p></div><div className="border-x border-slate-200"><p className="text-lg font-bold text-emerald-700">{supportedCount}</p><p className="text-[8px] uppercase tracking-wider text-slate-400">Supported</p></div><div><p className="text-lg font-bold text-blue-700">{evidenceCount}</p><p className="text-[8px] uppercase tracking-wider text-slate-400">Sources</p></div></div>}</div></section>
+        <section className="border border-slate-200 bg-white"><header className="flex items-center justify-between border-b border-slate-200 px-4 py-3"><div className="flex items-center gap-2"><History className="size-4 text-slate-500" /><h2 className="text-xs font-bold text-slate-900">Recent questions</h2></div><span className="text-[9px] text-slate-400">Latest 5</span></header><div className="divide-y divide-slate-100">{recentRuns.length ? recentRuns.map((item) => <button key={item.run_id} type="button" onClick={() => openRun(item.run_id)} className="flex w-full items-start gap-3 px-4 py-3 text-left transition hover:bg-slate-50"><span className="mt-0.5 grid size-7 shrink-0 place-items-center bg-slate-100 text-slate-500"><MessageSquareText className="size-3.5" /></span><span className="min-w-0 flex-1"><span className="block truncate text-[10px] font-semibold text-slate-700">{item.question ?? "Verified request"}</span><span className="mt-1 flex items-center gap-1.5 text-[8px] uppercase tracking-wider text-slate-400"><Clock3 className="size-2.5" />{readable(item.action ?? item.status)}</span></span><ChevronRight className="mt-1 size-3 text-slate-300" /></button>) : <div className="px-4 py-6 text-center text-[10px] text-slate-400">Your verified questions will appear here.</div>}</div></section>
+        <section className="border border-violet-200 bg-gradient-to-br from-violet-50 to-blue-50 p-4"><Fingerprint className="size-5 text-violet-700" /><h3 className="mt-3 text-xs font-bold text-slate-900">Privacy is applied before retrieval</h3><p className="mt-2 text-[10px] leading-5 text-slate-600">Your identity and role determine which sources can enter the verification pipeline. Restricted records are never sent to the model.</p></section>
+      </aside>
+    </div>
+  </div></AppShell>
 }
