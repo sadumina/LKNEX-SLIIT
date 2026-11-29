@@ -1,10 +1,11 @@
 import Link from "next/link"
 import {
   ArrowRight, BadgeCheck, Bot, Check, ChevronRight, CircleCheck,
-  Fingerprint, GitBranch, LockKeyhole, Menu, MessagesSquare, Search,
+  Fingerprint, GitBranch, LockKeyhole, MessagesSquare, Search,
   ShieldCheck, Sparkles, UserCheck,
 } from "lucide-react"
 import { ArchitectureBeam } from "@/components/architecture-beam"
+import { MarketingBrand, MarketingNavbar } from "@/components/marketing-navbar"
 
 const capabilities = [
   { icon: Fingerprint, title: "Identity-aware access", description: "Every request is evaluated against the user's role and record scope before sensitive context is retrieved." },
@@ -16,32 +17,13 @@ const capabilities = [
 ]
 
 function Brand() {
-  return (
-    <Link href="/" className="flex items-center gap-3" aria-label="AEGIS AI home">
-      <span className="grid size-10 place-items-center rounded-xl bg-primary text-primary-foreground shadow-lg shadow-primary/20"><ShieldCheck className="size-5" /></span>
-      <span className="text-xl font-bold tracking-tight">AEGIS <span className="text-primary">AI</span></span>
-    </Link>
-  )
+  return <MarketingBrand />
 }
 
 export function LandingPage() {
   return (
     <main className="min-h-screen overflow-hidden bg-white text-slate-950">
-      <header className="fixed inset-x-0 top-0 z-50 border-b border-slate-200/70 bg-white/85 backdrop-blur-xl">
-        <div className="mx-auto flex h-18 max-w-7xl items-center justify-between px-5 sm:px-8">
-          <Brand />
-          <nav className="hidden items-center gap-8 text-sm font-medium text-slate-600 md:flex" aria-label="Main navigation">
-            <a href="#platform" className="transition hover:text-slate-950">Platform</a>
-            <a href="#workflow" className="transition hover:text-slate-950">How it works</a>
-            <a href="#security" className="transition hover:text-slate-950">Security</a>
-          </nav>
-          <div className="hidden items-center gap-3 sm:flex">
-            <Link href="/login" className="rounded-lg px-4 py-2 text-sm font-semibold text-slate-700 transition hover:bg-slate-100">Sign in</Link>
-            <Link href="/signup" className="inline-flex h-10 items-center gap-2 rounded-lg bg-primary px-5 text-sm font-semibold text-white shadow-lg shadow-primary/20 transition hover:-translate-y-0.5 hover:bg-primary/90">Get started <ArrowRight className="size-4" /></Link>
-          </div>
-          <Link href="/login" className="grid size-10 place-items-center rounded-lg border border-slate-200 sm:hidden" aria-label="Open sign in"><Menu className="size-5" /></Link>
-        </div>
-      </header>
+      <MarketingNavbar />
 
       <section className="relative isolate pt-18">
         <div className="landing-grid absolute inset-0 -z-20" />
