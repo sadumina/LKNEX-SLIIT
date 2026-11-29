@@ -163,6 +163,24 @@
   .animated-beam { animation: none; stroke-dasharray: none; }
 }
 
+.capability-icon {
+  display: grid;
+  width: 2.75rem;
+  height: 2.75rem;
+  flex-shrink: 0;
+  place-items: center;
+  border-radius: 0.75rem;
+}
+
+.capability-icon-violet { background: rgb(245 243 255); color: rgb(109 40 217); }
+.capability-icon-blue { background: rgb(239 246 255); color: rgb(29 78 216); }
+.capability-icon-amber { background: rgb(255 251 235); color: rgb(180 83 9); }
+.capability-icon-emerald { background: rgb(236 253 245); color: rgb(4 120 87); }
+.capability-violet { color: rgb(109 40 217); }
+.capability-blue { color: rgb(29 78 216); }
+.capability-amber { color: rgb(180 83 9); }
+.capability-emerald { color: rgb(4 120 87); }
+
 .technology-loop {
   width: 100%;
   overflow: hidden;

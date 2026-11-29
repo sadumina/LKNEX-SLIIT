@@ -3,21 +3,19 @@ import Image from "next/image"
 import {
   ArrowRight, BadgeCheck, Check, ChevronRight, CircleCheck,
   Fingerprint, GitBranch, LockKeyhole, MessagesSquare, Search,
-  ShieldCheck, UserCheck,
+  ShieldCheck,
 } from "lucide-react"
 import { ArchitectureBeam } from "@/components/architecture-beam"
 import { MarketingBrand, MarketingNavbar } from "@/components/marketing-navbar"
 import { RippleGrid } from "@/components/ui/ripple-grid"
 import { TechnologyLogoLoop } from "@/components/technology-logo-loop"
 
-const capabilities = [
-  { icon: Fingerprint, title: "Identity-aware access", description: "Every request is evaluated against the user's role and record scope before sensitive context is retrieved." },
-  { icon: Search, title: "Grounded retrieval", description: "Answers are built from authorized organizational sources, with citations that make evidence easy to inspect." },
-  { icon: BadgeCheck, title: "Claim-level verification", description: "Each factual claim is compared with current evidence before the response is approved or corrected." },
-  { icon: ShieldCheck, title: "Security by design", description: "Prompt injection, unauthorized disclosure, and unsafe output patterns are assessed throughout the workflow." },
-  { icon: GitBranch, title: "Traceable decisions", description: "The supervisor records every handoff, verdict, policy decision, correction, and release outcome." },
-  { icon: UserCheck, title: "Human review when needed", description: "Uncertain or high-risk cases are held safely and routed to the right reviewer instead of being guessed." },
-]
+const supportingCapabilities = [
+  { icon: Fingerprint, title: "Role-aware access", description: "Identity and record scope are checked before any sensitive context is retrieved.", tone: "violet" },
+  { icon: Search, title: "Authorized evidence", description: "Hybrid retrieval grounds answers only in sources the current user may access.", tone: "blue" },
+  { icon: ShieldCheck, title: "Security assessment", description: "Every response is checked for injection, disclosure and unsafe output risks.", tone: "amber" },
+  { icon: GitBranch, title: "Complete traceability", description: "Every agent handoff, verdict and policy decision is recorded for audit.", tone: "emerald" },
+] as const
 
 function Brand() {
   return <MarketingBrand />
@@ -86,9 +84,60 @@ export function LandingPage() {
 
       <TechnologyLogoLoop />
 
-      <section id="platform" className="mx-auto max-w-7xl px-5 py-24 sm:px-8 sm:py-32">
-        <div className="max-w-2xl"><p className="text-sm font-semibold uppercase tracking-[0.16em] text-primary">One trusted platform</p><h2 className="mt-4 text-4xl font-bold tracking-[-0.035em] sm:text-5xl">Confidence built into every response.</h2><p className="mt-5 text-lg leading-8 text-slate-600">AEGIS combines access control, verified evidence, and security assessment so your teams can move quickly without losing control.</p></div>
-        <div className="mt-14 grid gap-4 md:grid-cols-2 lg:grid-cols-3">{capabilities.map(({ icon: Icon, title, description }) => <article key={title} className="group rounded-2xl border border-slate-200 bg-white p-6 transition duration-300 hover:-translate-y-1 hover:border-primary/25 hover:shadow-xl hover:shadow-slate-900/5"><span className="grid size-11 place-items-center rounded-xl bg-primary/8 text-primary transition group-hover:bg-primary group-hover:text-white"><Icon className="size-5" /></span><h3 className="mt-5 text-lg font-semibold">{title}</h3><p className="mt-2 text-sm leading-6 text-slate-600">{description}</p></article>)}</div>
+      <section id="platform" className="relative overflow-hidden py-24 sm:py-32">
+        <div className="absolute -right-40 top-20 -z-10 size-[30rem] rounded-full bg-violet-100/60 blur-3xl" />
+        <div className="mx-auto max-w-7xl px-5 sm:px-8">
+          <div className="max-w-3xl">
+            <p className="text-xs font-bold uppercase tracking-[0.18em] text-primary">The AEGIS platform</p>
+            <h2 className="mt-4 text-balance text-4xl font-bold tracking-[-0.04em] text-slate-950 sm:text-5xl">Trust is built into every response.</h2>
+            <p className="mt-5 max-w-2xl text-lg leading-8 text-slate-600">Access control, authorized evidence, factual verification and security assessment work together before an answer is released.</p>
+          </div>
+
+          <div className="mt-14 grid gap-5 lg:grid-cols-[1.2fr_0.8fr]">
+            <article className="relative overflow-hidden rounded-3xl border border-violet-200/70 bg-gradient-to-br from-violet-50 via-white to-blue-50 p-6 shadow-[0_24px_70px_-38px_rgba(91,33,182,0.35)] sm:p-8">
+              <div className="absolute right-0 top-0 size-64 translate-x-1/3 -translate-y-1/3 rounded-full bg-violet-200/40 blur-3xl" />
+              <div className="relative flex items-start justify-between gap-6">
+                <div><span className="inline-flex items-center gap-2 rounded-full bg-white px-3 py-1.5 text-[11px] font-bold uppercase tracking-[0.1em] text-violet-700 shadow-sm ring-1 ring-violet-100"><BadgeCheck className="size-3.5" /> Core verification</span><h3 className="mt-5 text-2xl font-bold tracking-[-0.03em] text-slate-950 sm:text-3xl">Every claim earns its answer.</h3><p className="mt-3 max-w-xl text-sm leading-6 text-slate-600">AEGIS breaks a response into atomic claims, compares each one with current authorized evidence, and releases only policy-approved results.</p></div>
+                <span className="hidden size-12 shrink-0 place-items-center rounded-2xl bg-violet-600 text-white shadow-lg shadow-violet-600/20 sm:grid"><BadgeCheck className="size-6" /></span>
+              </div>
+
+              <div className="relative mt-9 grid gap-3 sm:grid-cols-4">
+                {[
+                  { step: "01", label: "Claim", detail: "Extracted", color: "violet" },
+                  { step: "02", label: "Evidence", detail: "Authorized", color: "blue" },
+                  { step: "03", label: "Security", detail: "Assessed", color: "amber" },
+                  { step: "04", label: "Decision", detail: "Approved", color: "emerald" },
+                ].map((item, index) => (
+                  <div key={item.step} className="relative rounded-2xl border border-white/90 bg-white/85 p-4 shadow-sm backdrop-blur">
+                    <div className="flex items-center justify-between"><span className="text-[10px] font-bold text-slate-400">{item.step}</span>{index < 3 && <ArrowRight className="hidden size-3.5 -translate-x-[-1.4rem] text-slate-300 sm:block" />}</div>
+                    <p className="mt-5 text-sm font-semibold text-slate-900">{item.label}</p><p className={`mt-1 text-[11px] font-medium capability-${item.color}`}>{item.detail}</p>
+                  </div>
+                ))}
+              </div>
+
+              <div className="relative mt-5 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-white/90 bg-white/65 px-4 py-3 text-xs backdrop-blur">
+                <span className="flex items-center gap-2 font-medium text-slate-600"><CircleCheck className="size-4 text-emerald-600" /> Response ready with citations</span>
+                <span className="font-semibold text-emerald-700">Policy approved · Low risk</span>
+              </div>
+            </article>
+
+            <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-1">
+              {supportingCapabilities.slice(0, 2).map(({ icon: Icon, title, description, tone }) => (
+                <article key={title} className="group rounded-3xl border border-slate-200 bg-white p-6 transition duration-300 hover:-translate-y-1 hover:border-violet-200 hover:shadow-xl hover:shadow-slate-900/5">
+                  <span className={`capability-icon capability-icon-${tone}`}><Icon className="size-5" /></span><h3 className="mt-5 text-lg font-semibold tracking-[-0.02em] text-slate-950">{title}</h3><p className="mt-2 text-sm leading-6 text-slate-600">{description}</p>
+                </article>
+              ))}
+            </div>
+          </div>
+
+          <div className="mt-5 grid gap-5 md:grid-cols-2">
+            {supportingCapabilities.slice(2).map(({ icon: Icon, title, description, tone }) => (
+              <article key={title} className="group flex flex-col rounded-3xl border border-slate-200 bg-white p-6 transition duration-300 hover:-translate-y-1 hover:border-violet-200 hover:shadow-xl hover:shadow-slate-900/5 sm:flex-row sm:items-center sm:gap-5">
+                <span className={`capability-icon capability-icon-${tone}`}><Icon className="size-5" /></span><div><h3 className="mt-5 text-lg font-semibold tracking-[-0.02em] text-slate-950 sm:mt-0">{title}</h3><p className="mt-2 text-sm leading-6 text-slate-600">{description}</p></div>
+              </article>
+            ))}
+          </div>
+        </div>
       </section>
 
       <section id="workflow" className="bg-slate-50 py-24 sm:py-32"><div className="mx-auto max-w-7xl px-5 sm:px-8">
