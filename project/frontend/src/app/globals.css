@@ -279,6 +279,21 @@
 .auth-stage-blue { border-color: rgb(59 130 246 / 0.35); background: rgb(37 99 235 / 0.15); color: rgb(147 197 253); }
 .auth-stage-emerald { border-color: rgb(16 185 129 / 0.35); background: rgb(5 150 105 / 0.15); color: rgb(110 231 183); }
 
+.workspace-stat, .workspace-flow { display: grid; place-items: center; border-radius: 0.65rem; }
+.workspace-stat { width: 2.25rem; height: 2.25rem; }
+.workspace-flow { width: 2rem; height: 2rem; }
+.workspace-stat-violet, .workspace-flow-violet { background: rgb(245 243 255); color: rgb(109 40 217); }
+.workspace-stat-blue, .workspace-flow-blue { background: rgb(239 246 255); color: rgb(29 78 216); }
+.workspace-stat-emerald, .workspace-flow-emerald { background: rgb(236 253 245); color: rgb(4 120 87); }
+.workspace-stat-amber, .workspace-flow-amber { background: rgb(255 251 235); color: rgb(180 83 9); }
+.workspace-stat-red, .workspace-flow-red { background: rgb(254 242 242); color: rgb(185 28 28); }
+
+.employee-dashboard .rounded-xl,
+.employee-dashboard .rounded-2xl,
+.employee-dashboard .rounded-3xl {
+  border-radius: 0.25rem;
+}
+
 @keyframes auth-panel-enter {
   from { opacity: 0; transform: translateX(-18px); }
   to { opacity: 1; transform: translateX(0); }
