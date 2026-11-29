@@ -21,6 +21,14 @@ def list_review_queue(
     return db.list_reviews(connection, review_status)
 
 
+@router.get("/stats")
+def get_review_statistics(
+    account: RegisteredUser = Depends(require_review_account),
+    connection: sqlite3.Connection = Depends(db.get_db),
+):
+    return db.review_counts(connection)
+
+
 @router.get("/{review_id}")
 def get_review_case(
     review_id: int,

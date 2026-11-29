@@ -456,6 +456,19 @@ def get_review(conn: sqlite3.Connection, review_id: int) -> dict | None:
     return rows[0] if rows else None
 
 
+def review_counts(conn: sqlite3.Connection) -> dict[str, int]:
+    """Aggregate review workload without exposing case contents."""
+    result = {"pending": 0, "resolved": 0, "high_risk_pending": 0, "medium_risk_pending": 0}
+    for row in conn.execute(
+        "SELECT h.status, r.risk_level, COUNT(*) AS total FROM human_reviews h "
+        "JOIN verification_runs r ON r.run_id = h.run_id GROUP BY h.status, r.risk_level"
+    ):
+        result[row["status"]] += row["total"]
+        if row["status"] == "pending" and row["risk_level"] in ("high", "medium"):
+            result[f"{row['risk_level']}_risk_pending"] += row["total"]
+    return result
+
+
 def resolve_human_review(
     conn: sqlite3.Connection,
     review_id: int,

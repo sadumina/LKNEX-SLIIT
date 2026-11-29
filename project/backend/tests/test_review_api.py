@@ -40,6 +40,15 @@ def test_reviewer_lists_inspects_and_resolves_case(tmp_path):
             assert queue.status_code == 200
             assert queue.json()[0]["review_id"] == review_id
 
+            stats = client.get("/api/reviews/stats")
+            assert stats.status_code == 200
+            assert stats.json() == {
+                "pending": 1,
+                "resolved": 0,
+                "high_risk_pending": 0,
+                "medium_risk_pending": 1,
+            }
+
             case = client.get(f"/api/reviews/{review_id}")
             assert case.status_code == 200
             assert case.json()["review"]["run_id"] == run_id
@@ -49,6 +58,9 @@ def test_reviewer_lists_inspects_and_resolves_case(tmp_path):
                 json={"decision": "correct", "corrected_answer": "Returns are accepted within 30 days.", "notes": "Aligned to current evidence."},
             )
             assert resolved.status_code == 200
+
+            resolved_stats = client.get("/api/reviews/stats")
+            assert resolved_stats.json()["resolved"] == 1
 
         conn = db.connect(database)
         run = db.get_run(conn, run_id)

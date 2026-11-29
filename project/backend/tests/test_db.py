@@ -251,6 +251,7 @@ def test_audit_for_missing_run_is_rejected(conn):
 def test_human_review_lifecycle(conn):
     run_id = _run(conn, question="Can we waive the late fee?")
     review_id = db.create_human_review(conn, run_id)
+    assert db.review_counts(conn)["pending"] == 1
 
     pending = db.list_pending_reviews(conn)
     assert len(pending) == 1
@@ -261,6 +262,7 @@ def test_human_review_lifecycle(conn):
     row = conn.execute("SELECT * FROM human_reviews WHERE review_id = ?", (review_id,)).fetchone()
     assert row["status"] == "resolved" and row["reviewer"] == "alice" and row["decision"] == "block"
     assert row["resolved_at"] is not None
+    assert db.review_counts(conn)["resolved"] == 1
 
 
 def test_review_cannot_be_resolved_twice(conn):
