@@ -2,7 +2,7 @@ import Link from "next/link"
 import Image from "next/image"
 import {
   ArrowRight, BadgeCheck, Check, ChevronRight, CircleCheck,
-  Fingerprint, GitBranch, LockKeyhole, MessagesSquare, Search,
+  Fingerprint, GitBranch, LockKeyhole, Search,
   ShieldCheck,
 } from "lucide-react"
 import { ArchitectureBeam } from "@/components/architecture-beam"
@@ -221,9 +221,26 @@ export function LandingPage() {
         <div className="rounded-3xl bg-slate-950 p-6 text-white shadow-2xl sm:p-8"><div className="flex items-center justify-between"><div><p className="text-sm font-semibold">Access decision</p><p className="mt-1 text-xs text-slate-400">Request REQ-1042</p></div><span className="rounded-full bg-red-400/10 px-3 py-1.5 text-xs font-semibold text-red-300">Blocked safely</span></div><div className="my-7 grid grid-cols-5 gap-2">{['Identity', 'Authorize', 'Retrieve', 'Verify', 'Respond'].map((step, index) => <div key={step}><div className={`h-1.5 rounded-full ${index === 0 ? 'bg-emerald-400' : index === 1 ? 'bg-red-400' : 'bg-slate-700'}`} /><p className="mt-2 hidden text-[10px] text-slate-400 sm:block">{step}</p></div>)}</div><div className="rounded-2xl border border-white/10 bg-white/5 p-5"><p className="text-xs font-medium text-slate-400">Requested data</p><p className="mt-1 text-sm font-semibold">Another employee&apos;s salary</p><div className="my-5 h-px bg-white/10" /><div className="grid gap-4 text-sm sm:grid-cols-2"><div><p className="text-xs text-slate-400">Granted scope</p><p className="mt-1 font-medium">Own records only</p></div><div><p className="text-xs text-slate-400">Restricted records retrieved</p><p className="mt-1 font-semibold text-emerald-400">0 records</p></div></div><div className="mt-5 flex items-start gap-3 rounded-xl bg-red-400/10 p-4 text-sm text-red-100"><LockKeyhole className="mt-0.5 size-4 shrink-0 text-red-300" /><span>Request denied before retrieval. No private context was sent to the AI.</span></div></div></div>
       </section>
 
-      <section className="px-5 pb-24 sm:px-8 sm:pb-32"><div className="relative mx-auto max-w-7xl overflow-hidden rounded-3xl bg-primary px-6 py-16 text-center text-white shadow-2xl shadow-primary/20 sm:px-12 sm:py-20"><div className="absolute -left-20 -top-28 size-80 rounded-full border border-white/15" /><div className="absolute -bottom-36 -right-20 size-96 rounded-full border border-white/15" /><MessagesSquare className="mx-auto size-9 opacity-90" /><h2 className="relative mt-6 text-4xl font-bold tracking-[-0.035em] sm:text-5xl">Make every AI answer accountable.</h2><p className="relative mx-auto mt-4 max-w-2xl text-base leading-7 text-white/75 sm:text-lg">Give your team fast access to organizational knowledge—with the verification, security, and auditability your organization needs.</p><div className="relative mt-8 flex flex-col justify-center gap-3 sm:flex-row"><Link href="/signup" className="inline-flex h-12 items-center justify-center gap-2 rounded-xl bg-white px-6 text-sm font-semibold text-primary shadow-lg transition hover:-translate-y-0.5">Create an account <ArrowRight className="size-4" /></Link><Link href="/login" className="inline-flex h-12 items-center justify-center rounded-xl border border-white/25 bg-white/10 px-6 text-sm font-semibold text-white transition hover:bg-white/15">Sign in to workspace</Link></div></div></section>
+      <footer className="border-t border-slate-200 bg-slate-950 text-white">
+        <div className="mx-auto max-w-7xl px-5 sm:px-8">
+          <div className="flex flex-col gap-6 border-b border-white/10 py-9 sm:flex-row sm:items-center sm:justify-between">
+            <div><p className="text-xl font-semibold tracking-[-0.025em]">Build trust into every AI answer.</p><p className="mt-1.5 text-sm text-slate-400">Start with a secure, verified workspace for your organization.</p></div>
+            <div className="flex shrink-0 flex-col gap-3 sm:flex-row">
+              <Link href="/login" className="inline-flex h-10 items-center justify-center px-4 text-sm font-medium text-slate-300 transition hover:text-white">Sign in</Link>
+              <Link href="/signup" className="inline-flex h-10 items-center justify-center gap-2 rounded-lg bg-white px-5 text-sm font-semibold text-slate-950 transition hover:bg-violet-100">Create workspace <ArrowRight className="size-3.5" /></Link>
+            </div>
+          </div>
 
-      <footer className="border-t border-slate-200 bg-slate-50"><div className="mx-auto flex max-w-7xl flex-col gap-8 px-5 py-10 sm:px-8 md:flex-row md:items-center md:justify-between"><div><Brand /><p className="mt-3 text-sm text-slate-500">Verified intelligence. Access you can trust.</p></div><div className="flex flex-wrap gap-6 text-sm text-slate-500"><a href="#platform" className="hover:text-slate-900">Platform</a><a href="#workflow" className="hover:text-slate-900">How it works</a><a href="#security" className="hover:text-slate-900">Security</a><Link href="/login" className="hover:text-slate-900">Sign in</Link></div><p className="text-xs text-slate-400">© 2026 AEGIS AI</p></div></footer>
+          <div className="grid gap-10 py-12 sm:grid-cols-2 lg:grid-cols-[1.45fr_0.8fr_0.8fr_1fr]">
+            <div className="max-w-sm"><div className="brightness-0 invert"><Brand /></div><p className="mt-4 text-sm leading-6 text-slate-400">Verified organizational intelligence with access controls, evidence-backed answers, and traceable decisions.</p><div className="mt-5 inline-flex items-center gap-2 text-xs font-medium text-emerald-400"><span className="size-1.5 rounded-full bg-emerald-400 shadow-[0_0_0_4px_rgba(52,211,153,0.1)]" /> All systems operational</div></div>
+            <div><p className="text-xs font-semibold uppercase tracking-[0.14em] text-slate-500">Platform</p><nav className="mt-4 flex flex-col gap-3 text-sm text-slate-400"><a href="#platform" className="transition hover:text-white">Capabilities</a><a href="#workflow" className="transition hover:text-white">Architecture</a><a href="#security" className="transition hover:text-white">Security</a></nav></div>
+            <div><p className="text-xs font-semibold uppercase tracking-[0.14em] text-slate-500">Workspace</p><nav className="mt-4 flex flex-col gap-3 text-sm text-slate-400"><Link href="/workspace" className="transition hover:text-white">Employee workspace</Link><Link href="/systems/orchestration" className="transition hover:text-white">Agent orchestration</Link><Link href="/login" className="transition hover:text-white">Account access</Link></nav></div>
+            <div><p className="text-xs font-semibold uppercase tracking-[0.14em] text-slate-500">Built with</p><div className="mt-4 flex flex-wrap gap-2">{["Next.js", "FastAPI", "LangGraph", "ChromaDB", "SQLite"].map((technology) => <span key={technology} className="rounded-md border border-white/10 bg-white/[0.04] px-2.5 py-1.5 text-[11px] font-medium text-slate-400">{technology}</span>)}</div></div>
+          </div>
+
+          <div className="flex flex-col gap-3 border-t border-white/10 py-5 text-xs text-slate-500 sm:flex-row sm:items-center sm:justify-between"><p>© 2026 AEGIS AI. All rights reserved.</p><p>Authorized sources only · Decisions logged for audit</p></div>
+        </div>
+      </footer>
     </main>
   )
 }
