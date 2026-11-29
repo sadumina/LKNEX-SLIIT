@@ -516,7 +516,9 @@ const MagicBento = ({
     glow
   };
   const settingsRef = useRef(settings);
-  settingsRef.current = settings;
+  useIsomorphicLayoutEffect(() => {
+    settingsRef.current = settings;
+  });
 
   useIsomorphicLayoutEffect(() => {
     const root = rootRef.current;
@@ -998,6 +1000,12 @@ const MagicBento = ({
   }, []);
 
   useIsomorphicLayoutEffect(() => {
+    cellRefs.current.length = items.length;
+    cardRefs.current.length = items.length;
+    starRefs.current.length = items.length;
+  }, [items.length]);
+
+  useIsomorphicLayoutEffect(() => {
     engineRef.current?.sync();
   }, [items, cols, rowHeight, gap, radius, enableStars, enableSpotlight, enableBorderGlow]);
 
@@ -1005,10 +1013,6 @@ const MagicBento = ({
   const accent = parseRgb(glowColor) ?? ink;
   const corner = Math.max(0, radius);
   const span = Math.max(1, cols);
-
-  cellRefs.current.length = items.length;
-  cardRefs.current.length = items.length;
-  starRefs.current.length = items.length;
 
   return (
     <div
@@ -1055,6 +1059,8 @@ const MagicBento = ({
         };
         const body = (
           <>
+            {/* Dynamic visual sources can be external and are intentionally rendered without Next image optimization. */}
+            {/* eslint-disable-next-line @next/next/no-img-element */}
             {entry.image && <img className="magic-bento__image" src={entry.image} alt="" draggable={false} />}
             {entry.image && <span className="magic-bento__scrim" />}
             {enableSpotlight && <span className="magic-bento__light" />}

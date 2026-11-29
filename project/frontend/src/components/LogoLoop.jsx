@@ -983,6 +983,8 @@ export const LogoLoop = memo(
                     {item.node}
                   </span>
                 ) : (
+                  // Dynamic technology logos may be external SVG or data URLs and intentionally bypass Next image optimization.
+                  // eslint-disable-next-line @next/next/no-img-element
                   <img
                     src={item.src}
                     srcSet={item.srcSet}
