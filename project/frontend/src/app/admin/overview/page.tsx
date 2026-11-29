@@ -1,2 +1,5 @@
-import { WorkspaceOverview } from "@/components/workspace-overview"
-export default function AdminOverviewPage() { return <WorkspaceOverview /> }
+import { AdminOperationsDashboard } from "@/components/admin-operations-dashboard"
+
+export default function AdminOverviewPage() {
+  return <AdminOperationsDashboard />
+}
