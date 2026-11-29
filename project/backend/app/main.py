@@ -30,7 +30,7 @@ app = FastAPI(
 # Frontend origins allowed to call this API
 allowed_origins = [
     "http://localhost:3000",
-    "https://lknex-sliit.vercel.app",
+    "https://lknex-sliit-g00myfqzy-saduminas-projects.vercel.app",
 ]
 
 # Optional extra origins via env var (comma-separated, no trailing slash)
