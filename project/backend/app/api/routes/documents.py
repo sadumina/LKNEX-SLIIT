@@ -34,8 +34,10 @@ def upload_document(request: DocumentUploadRequest, account: RegisteredUser = De
             if parent_document is None:
                 raise ValueError("Parent document was not found")
             versions = repository.list_versions(connection, document_id)
-            parent_summary = next((version for version in versions if version["status"] == "effective"), versions[0] if versions else None)
-            parent_version = repository.get_version(connection, parent_summary["id"]) if parent_summary else None
+            parent_summary = next((version for version in versions if version["status"] == "effective"), None)
+            if parent_summary is None:
+                raise ValueError("An amendment requires an effective parent version")
+            parent_version = repository.get_version(connection, parent_summary["id"])
 
         provisional_document_id = document_id or repository.new_id("DOC")
         provisional_version_id = repository.new_id("VER")
