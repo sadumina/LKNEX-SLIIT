@@ -79,6 +79,7 @@ def connection():
         upload_kind="amendment",
         source_sha256=AMENDMENT_SHA256,
     )
+    repository.claim_review(database, AMENDMENT_VERSION_ID, HR_ACCOUNT.email)
     yield database
     database.close()
 

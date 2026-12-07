@@ -18,6 +18,8 @@ type VaultVersion = {
   revision: number
   created_at: string
   updated_at: string
+  can_review_extraction?: boolean
+  can_approve_business?: boolean
 }
 
 type VaultDocument = {
@@ -46,6 +48,28 @@ type VaultComparison = {
 }
 
 type ExtractionReview = NonNullable<DocumentComparison["extraction"]>
+
+export type ReviewerCandidate = {
+  user_id: number
+  email: string
+  role: "hr_reviewer"
+}
+
+export type ReviewerAssignmentDocument = {
+  document_id: string
+  title: string
+  owner_user_id: number
+  version_id: string
+  version_number: number
+  extraction_status: string | null
+  reviewer_user_id: number | null
+  reviewer_email: string | null
+}
+
+export type ReviewerAssignmentOverview = {
+  reviewers: ReviewerCandidate[]
+  documents: ReviewerAssignmentDocument[]
+}
 
 const encode = (value: string) => encodeURIComponent(value)
 const downloadUrl = (documentId: string, versionId: string) =>
@@ -79,6 +103,8 @@ function mapDocument(document: VaultDocument): GovernanceDocument {
     status,
     access: "Owner/reviewer or explicitly granted readers",
     extractionQuality: null,
+    canReview: false,
+    extractionAvailable: document.versions.some((version) => Boolean(version.extraction_status)),
     description: "Stored in the authenticated document vault.",
     versions: document.versions.map((version) => ({
       id: version.version_id,
@@ -95,6 +121,7 @@ function mapDocument(document: VaultDocument): GovernanceDocument {
       uploadedAt: version.created_at,
       effectiveDate: version.effective_date,
       extractionQuality: null,
+      extractionStatus: version.extraction_status,
     })),
   }
 }
@@ -151,6 +178,47 @@ export const documentService = {
   mode: "api" as const,
   backendApprovalAvailable: true,
 
+  getReviewerAssignmentOverview() {
+    return api<ReviewerAssignmentOverview>(
+      "/api/documents/reviewer-assignment-overview",
+    )
+  },
+
+  assignReviewer(
+    documentId: string,
+    versionId: string,
+    reviewerUserId: number,
+  ) {
+    return api(
+      `/api/documents/${encode(documentId)}/reviewers`,
+      {
+        method: "PATCH",
+        body: JSON.stringify({
+          reviewers: [{
+            user_id: reviewerUserId,
+            version_id: versionId,
+            can_review_extraction: true,
+            can_approve_business: true,
+          }],
+        }),
+      },
+    )
+  },
+
+  removeReviewer(documentId: string) {
+    return api(
+      `/api/documents/${encode(documentId)}/reviewers`,
+      { method: "PATCH", body: JSON.stringify({ reviewers: [] }) },
+    )
+  },
+
+  async listAccessibleDocuments(): Promise<GovernanceDocument[]> {
+    const result = await api<{ documents: VaultDocument[] }>("/api/documents")
+    return result.documents
+      .map(mapDocument)
+      .filter((document) => document.versions.some((version) => version.status === "effective"))
+  },
+
   async listDocuments(): Promise<GovernanceDocument[]> {
     const [result, queue] = await Promise.all([
       api<{ documents: VaultDocument[] }>("/api/documents"),
@@ -167,7 +235,20 @@ export const documentService = {
           documents.set(documentId, await getVaultDocument(documentId))
         }),
     )
-    return [...documents.values()].map(mapDocument)
+    const assignedVersions = new Set(queue.items.map((version) => version.version_id))
+    return [...documents.values()].map((document) => {
+      const mapped = mapDocument(document)
+      const assigned = document.versions.find(
+        (version) =>
+          version.business_status === "PENDING_REVIEW" &&
+          assignedVersions.has(version.version_id),
+      )
+      return {
+        ...mapped,
+        canReview: assigned?.can_review_extraction === true,
+        extractionAvailable: Boolean(assigned?.extraction_status),
+      }
+    })
   },
 
   async getDocument(id: string): Promise<GovernanceDocument> {

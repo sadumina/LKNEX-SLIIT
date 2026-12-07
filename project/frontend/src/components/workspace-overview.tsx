@@ -3,7 +3,7 @@ import Link from "next/link"
 import { useEffect, useMemo, useState } from "react"
 import { Activity, ArrowRight, BadgeCheck, CheckCircle2, Clock3, FileSearch, LockKeyhole, ShieldAlert, ShieldCheck, Users, XCircle, Workflow } from "lucide-react"
 import { Bar, BarChart, CartesianGrid, Cell, Legend, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts"
-import { api, Run } from "@/lib/api"
+import { api } from "@/lib/api"
 import { AppShell } from "@/components/app-shell"
 import { TechnicalRunsTable } from "@/components/technical-runs-table"
 import { VerificationTopology } from "@/components/verification-topology"
@@ -16,7 +16,7 @@ type ReviewStats = { pending: number; resolved: number; high_risk_pending: numbe
 
 export function WorkspaceOverview() {
   const { account } = useAuth()
-  const { runs, displayRuns, loading: runsLoading, error: runsError, isDemoMode } = useOverviewData()
+  const { displayRuns, loading: runsLoading, error: runsError, isDemoMode } = useOverviewData()
   const [reviewStats, setReviewStats] = useState<ReviewStats | null>(null)
   useEffect(() => {
     if (account?.role === "hr" || account?.role === "hr_reviewer" || account?.role === "admin") api<ReviewStats>("/api/reviews/stats").then(setReviewStats).catch(() => setReviewStats(null))

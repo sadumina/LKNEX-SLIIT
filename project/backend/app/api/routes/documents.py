@@ -23,6 +23,7 @@ from app.document_vault.models import (
     PermissionResponse,
     PermissionUpdateRequest,
     ReviewQueueResponse,
+    ReviewerAssignmentOverviewResponse,
     ReviewerGrantInput,
     ReviewerResponse,
     ReviewerUpdateRequest,
@@ -97,6 +98,16 @@ def get_review_queue(
     limit: Annotated[int, Query(ge=1, le=100)] = 50,
 ) -> ReviewQueueResponse:
     return ReviewQueueResponse(items=_execute(service.review_queue, account, limit))
+
+
+@router.get(
+    "/reviewer-assignment-overview",
+    response_model=ReviewerAssignmentOverviewResponse,
+)
+def get_reviewer_assignment_overview(
+    service: Service, account: Account
+) -> ReviewerAssignmentOverviewResponse:
+    return _execute(service.reviewer_assignment_overview, account)
 
 
 @router.post("", response_model=UploadResponse, status_code=201)

@@ -39,6 +39,10 @@ from .models import (
     DocumentResponse,
     PermissionResponse,
     ReviewerGrantInput,
+    ReviewerAssignmentDocumentResponse,
+    ReviewerAssignmentOverviewResponse,
+    ReviewerCandidateResponse,
+    ReviewQueueItem,
     ReviewerResponse,
     UploadResponse,
     VersionResponse,
@@ -839,6 +843,49 @@ class DocumentVaultService:
         ).fetchall()
         return [ReviewerResponse(**dict(row)) for row in rows]
 
+    def reviewer_assignment_overview(
+        self, account: RegisteredUser
+    ) -> ReviewerAssignmentOverviewResponse:
+        """Return the admin-only, single-reviewer assignment control data."""
+        self._require_roles(account, "admin")
+        reviewers = self.connection.execute(
+            """SELECT u.id AS user_id, u.email
+               FROM users u
+               JOIN hr_reviewer_assignments h ON h.user_id = u.id AND h.active = 1
+               WHERE u.account_role = 'hr'
+               ORDER BY u.email"""
+        ).fetchall()
+        documents = self.connection.execute(
+            """SELECT d.document_id, d.title, d.owner_user_id,
+                      v.version_id, v.version_number, e.status AS extraction_status,
+                      (SELECT g.reviewer_user_id
+                         FROM document_reviewer_grants g
+                        WHERE g.document_id = d.document_id
+                          AND (g.version_id IS NULL OR g.version_id = v.version_id)
+                          AND g.can_review_extraction = 1
+                          AND g.can_approve_business = 1
+                        ORDER BY g.grant_id LIMIT 1) AS reviewer_user_id,
+                      (SELECT u.email
+                         FROM document_reviewer_grants g
+                         JOIN users u ON u.id = g.reviewer_user_id
+                        WHERE g.document_id = d.document_id
+                          AND (g.version_id IS NULL OR g.version_id = v.version_id)
+                          AND g.can_review_extraction = 1
+                          AND g.can_approve_business = 1
+                        ORDER BY g.grant_id LIMIT 1) AS reviewer_email
+               FROM documents d
+               JOIN document_versions v ON v.document_id = d.document_id
+               LEFT JOIN document_extractions e ON e.version_id = v.version_id
+               WHERE v.business_status = 'PENDING_REVIEW'
+               ORDER BY v.updated_at DESC"""
+        ).fetchall()
+        return ReviewerAssignmentOverviewResponse(
+            reviewers=[ReviewerCandidateResponse(**dict(row)) for row in reviewers],
+            documents=[
+                ReviewerAssignmentDocumentResponse(**dict(row)) for row in documents
+            ],
+        )
+
     def replace_reviewers(
         self,
         account: RegisteredUser,
@@ -889,12 +936,14 @@ class DocumentVaultService:
             )
         return self.list_reviewers(account, document_id)
 
-    def review_queue(self, account: RegisteredUser, limit: int = 100) -> list[VersionResponse]:
+    def review_queue(self, account: RegisteredUser, limit: int = 100) -> list[ReviewQueueItem]:
         role = self._account_role(account)
         if role not in {"hr", "hr_reviewer", "admin"}:
             raise VaultForbidden("role_not_permitted")
         rows = self.connection.execute(
-            """SELECT DISTINCT v.*, e.status AS extraction_status
+            """SELECT v.*, e.status AS extraction_status,
+                      MAX(g.can_review_extraction) AS can_review_extraction,
+                      MAX(g.can_approve_business) AS can_approve_business
                FROM document_versions v
                JOIN document_reviewer_grants g ON g.document_id = v.document_id
                  AND g.reviewer_user_id = ? AND (g.version_id IS NULL OR g.version_id = v.version_id)
@@ -902,10 +951,11 @@ class DocumentVaultService:
                WHERE v.business_status = 'PENDING_REVIEW'
                  AND ((? IN ('hr', 'hr_reviewer') AND g.can_review_extraction = 1)
                    OR g.can_approve_business = 1)
+               GROUP BY v.version_id
                ORDER BY v.updated_at LIMIT ?""",
             (account.id, account.role, limit),
         ).fetchall()
-        return [self._version_response(row) for row in rows]
+        return [ReviewQueueItem(**dict(row)) for row in rows]
 
     def comparison(self, account: RegisteredUser, document_id: str, version_id: str) -> ComparisonResponse:
         row = self._version_row(document_id, version_id)

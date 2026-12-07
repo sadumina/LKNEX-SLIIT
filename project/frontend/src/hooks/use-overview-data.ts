@@ -21,6 +21,10 @@ export function useOverviewData() {
     let cancelled = false
 
     async function load() {
+      if (!account) {
+        if (!cancelled) setLoading(false)
+        return
+      }
       try {
         if (account?.role === "hr" || account?.role === "hr_reviewer") {
           const [pending, resolved] = await Promise.all([
@@ -52,7 +56,7 @@ export function useOverviewData() {
       cancelled = true
       window.clearInterval(timer)
     }
-  }, [account?.role])
+  }, [account])
 
   const hasRealActivity = account?.role === "hr" || account?.role === "hr_reviewer" ? hasHrReviews : runs.length > 0
   const isDemoMode = !loading && !error && !hasRealActivity

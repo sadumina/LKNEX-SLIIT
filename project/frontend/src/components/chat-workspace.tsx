@@ -57,7 +57,10 @@ export function ChatWorkspace() {
   const [error, setError] = useState("")
   const [busy, setBusy] = useState(false)
 
-  useEffect(() => { api<Run[]>("/api/runs?limit=5").then(setRecentRuns).catch(() => undefined) }, [])
+  useEffect(() => {
+    if (!account) return
+    api<Run[]>("/api/runs?limit=5").then(setRecentRuns).catch(() => undefined)
+  }, [account])
   useEffect(() => {
     if (!runId) return
     let stopped = false

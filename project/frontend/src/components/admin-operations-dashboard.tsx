@@ -33,8 +33,9 @@ import {
 } from "recharts"
 
 import { AppShell } from "@/components/app-shell"
+import { ReviewerAssignmentPanel } from "@/components/documents/reviewer-assignment-panel"
 import { TechnicalRunsTable } from "@/components/technical-runs-table"
-import { api, Run } from "@/lib/api"
+import { api } from "@/lib/api"
 import { DemoModeBanner } from "@/components/demo-mode-banner"
 import { useOverviewData } from "@/hooks/use-overview-data"
 
@@ -152,6 +153,8 @@ export function AdminOperationsDashboard() {
     </section>
 
     <section className="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-6">{cards.map(({ label, value, detail, icon: Icon, tone }) => <article key={label} className="border border-slate-800 bg-slate-950 p-4 text-white"><div className="flex items-center justify-between"><p className="font-mono text-[8px] font-bold uppercase tracking-[0.12em] text-slate-500">{label}</p><Icon className={`size-4 ${tone}`} /></div><p className="mt-4 text-2xl font-bold tracking-[-0.04em]">{value}</p><p className="mt-1 text-[9px] text-slate-500">{detail}</p></article>)}</section>
+
+    <ReviewerAssignmentPanel />
 
     <div className="mt-4 grid gap-4 2xl:grid-cols-[1.45fr_0.55fr]">
       <section className="border border-slate-200 bg-white p-5"><div className="flex items-start justify-between"><div><h2 className="text-sm font-semibold text-slate-950">Verification throughput</h2><p className="mt-1 text-[10px] text-slate-500">Requests released versus safely held</p></div><span className="font-mono text-[9px] text-slate-400">7 DAY WINDOW</span></div><div className="mt-5 h-72"><ResponsiveContainer width="100%" height="100%"><AreaChart data={timeline} margin={{ left: -24, right: 8 }}><defs><linearGradient id="requestFill" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#7c3aed" stopOpacity={0.35} /><stop offset="1" stopColor="#7c3aed" stopOpacity={0.02} /></linearGradient></defs><CartesianGrid stroke="#e2e8f0" strokeDasharray="3 3" vertical={false} /><XAxis dataKey="day" axisLine={false} tickLine={false} tick={{ fontSize: 10, fill: "#94a3b8" }} /><YAxis allowDecimals={false} axisLine={false} tickLine={false} tick={{ fontSize: 10, fill: "#94a3b8" }} /><Tooltip contentStyle={{ borderRadius: 0, border: "1px solid #cbd5e1", fontSize: 11 }} /><Area dataKey="requests" name="Requests" type="monotone" stroke="#7c3aed" fill="url(#requestFill)" strokeWidth={2} /><Area dataKey="released" name="Released" type="monotone" stroke="#10b981" fill="transparent" strokeWidth={2} /><Area dataKey="held" name="Held" type="monotone" stroke="#ef4444" fill="transparent" strokeWidth={2} /></AreaChart></ResponsiveContainer></div></section>

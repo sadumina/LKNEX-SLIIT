@@ -10,6 +10,12 @@ from app.knowledge_base.retrieval import DOCS_DIR, MANIFEST_PATH, build_index, l
 BACKEND_DIR = Path(__file__).resolve().parents[1]
 
 
+@pytest.fixture(autouse=True)
+def isolated_private_document_storage(monkeypatch, tmp_path):
+    """Never let tests inspect or mutate the developer's private document vault."""
+    monkeypatch.setenv("AEGIS_DOCUMENT_STORAGE_DIR", str(tmp_path / "private-documents"))
+
+
 @pytest.fixture(scope="session")
 def sample_docs():
     """Make sure the sample PDFs exist (generate them if they were not copied)."""

@@ -53,8 +53,12 @@ export function OrchestrationView() {
   }, [refreshRuns])
 
   useEffect(() => {
-    if (!selectedId || selectedId.startsWith("DEMO-")) { setDetail(null); return }
-    api<RunDetail>(`/api/runs/${selectedId}/status`).then(setDetail).catch((requestError: Error) => setError(requestError.message))
+    if (!selectedId || selectedId.startsWith("DEMO-")) return
+    let active = true
+    api<RunDetail>(`/api/runs/${selectedId}/status`)
+      .then((result) => { if (active) setDetail(result) })
+      .catch((requestError: Error) => { if (active) setError(requestError.message) })
+    return () => { active = false }
   }, [selectedId, runs])
 
   const isDemoMode = !refreshing && !runsError && runs.length === 0

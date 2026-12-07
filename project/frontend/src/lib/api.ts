@@ -1,6 +1,6 @@
 export type Role = "user" | "systems_engineer" | "hr" | "hr_reviewer" | "admin"
 export type Account = { id: number; email: string; role: Role }
-export const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://127.0.0.1:8000"
+export const API_URL = (process.env.NEXT_PUBLIC_API_URL ?? "http://127.0.0.1:8000").replace(/\/+$/, "")
 
 export async function api<T>(path: string, options: RequestInit = {}): Promise<T> {
   const token = typeof window !== "undefined" ? sessionStorage.getItem("aegis_token") : null
@@ -15,7 +15,12 @@ export async function api<T>(path: string, options: RequestInit = {}): Promise<T
   })
   if (!response.ok) {
     const body = await response.json().catch(() => null)
-    throw new Error(body?.detail ?? `Request failed (${response.status})`)
+    const missingEndpoint = response.status === 404 && !body?.detail
+    throw new Error(
+      body?.detail ?? (missingEndpoint
+        ? `Backend endpoint not found: ${path}. Verify NEXT_PUBLIC_API_URL and redeploy the current backend.`
+        : `Request failed (${response.status})`),
+    )
   }
   if (response.status === 204) return undefined as T
   return response.json() as Promise<T>

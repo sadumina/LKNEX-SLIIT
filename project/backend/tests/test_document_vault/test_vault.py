@@ -343,6 +343,8 @@ def test_pdf_upload_extraction_review_business_activation_and_evidence(vault):
             "/api/documents/review-queue", headers=headers[HR.id]
         ).json()["items"]
         assert [item["version_id"] for item in queued] == [version_id]
+        assert queued[0]["can_review_extraction"] is True
+        assert queued[0]["can_approve_business"] is True
         extraction_url = f"/api/document-extractions/{version_id}"
         initial_extraction = client.get(extraction_url, headers=headers[HR.id])
         assert initial_extraction.status_code == 200
@@ -856,6 +858,57 @@ def test_reviewer_revocation_and_admin_extraction_denial(vault):
             f"/api/document-extractions/{upload['version_id']}",
             headers=headers[HR.id],
         ).status_code == 404
+
+
+def test_admin_can_assign_one_active_hr_reviewer_from_overview(vault):
+    _, connection, _, _ = vault
+    headers = _create_sessions(connection, (HR, OTHER_HR, ADMIN))
+    app = _api(vault)
+    with TestClient(app) as client:
+        upload = client.post(
+            "/api/documents",
+            data={"title": "Synthetic assignment policy"},
+            files={"file": ("policy.txt", b"1. Synthetic policy", "text/plain")},
+            headers=headers[HR.id],
+        ).json()
+        db.set_hr_reviewer_assignment(
+            connection, email=HR.email, actor="synthetic-admin"
+        )
+
+        assert client.get(
+            "/api/documents/reviewer-assignment-overview",
+            headers=headers[OTHER_HR.id],
+        ).status_code == 403
+        overview = client.get(
+            "/api/documents/reviewer-assignment-overview",
+            headers=headers[ADMIN.id],
+        )
+        assert overview.status_code == 200, overview.text
+        assert overview.json()["reviewers"] == [
+            {"user_id": HR.id, "email": HR.email, "role": "hr_reviewer"}
+        ]
+        assert overview.json()["documents"][0]["version_id"] == upload["version_id"]
+        assert overview.json()["documents"][0]["reviewer_user_id"] is None
+
+        assigned = client.patch(
+            f"/api/documents/{upload['document_id']}/reviewers",
+            headers=headers[ADMIN.id],
+            json={
+                "reviewers": [{
+                    "user_id": HR.id,
+                    "version_id": upload["version_id"],
+                    "can_review_extraction": True,
+                    "can_approve_business": True,
+                }]
+            },
+        )
+        assert assigned.status_code == 200, assigned.text
+        refreshed = client.get(
+            "/api/documents/reviewer-assignment-overview",
+            headers=headers[ADMIN.id],
+        ).json()
+        assert refreshed["documents"][0]["reviewer_user_id"] == HR.id
+        assert refreshed["documents"][0]["reviewer_email"] == HR.email
 
 
 def test_assigned_hr_reviewer_role_and_detail_scope(vault):

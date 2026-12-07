@@ -31,6 +31,23 @@ You can check out [the Next.js GitHub repository](https://github.com/vercel/next
 
 ## Deploy on Vercel
 
+The frontend and FastAPI backend are separate deployments. In the Vercel
+project, set this environment variable for Production and Preview:
+
+```text
+NEXT_PUBLIC_API_URL=https://<your-render-service>.onrender.com
+```
+
+Redeploy after changing it; `NEXT_PUBLIC_*` values are embedded during the
+Next.js build. The configured backend must return `200` from `/api/health` and
+must be deployed from a commit containing the `/api/documents` router. Add the
+Vercel production/preview origins to the backend `CORS_ORIGINS` environment
+variable when their hostnames do not match the repository's existing regex.
+
+The Render blueprint stores SQLite and private uploaded files on `/var/data`.
+Do not deploy the backend without persistent storage: an ephemeral filesystem
+will lose accounts, reviewer grants, permissions, versions, and uploaded files.
+
 The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
 
 Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.

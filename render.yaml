@@ -8,3 +8,11 @@ services:
     envVars:
       - key: PYTHON_VERSION
         value: 3.11.0
+      - key: AEGIS_DB_PATH
+        value: /var/data/aegis.db
+      - key: AEGIS_DOCUMENT_STORAGE_DIR
+        value: /var/data/private_documents
+    disk:
+      name: aegis-private-data
+      mountPath: /var/data
+      sizeGB: 1

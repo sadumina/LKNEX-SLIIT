@@ -12,6 +12,7 @@ export type DocumentVersion = {
   effectiveDate: string | null
   reviewer?: string
   extractionQuality: number | null
+  extractionStatus: string | null
 }
 
 export type GovernanceDocument = {
@@ -24,6 +25,8 @@ export type GovernanceDocument = {
   status: DocumentStatus
   access: AccessLevel
   extractionQuality: number | null
+  canReview: boolean
+  extractionAvailable: boolean
   description: string
   versions: DocumentVersion[]
 }

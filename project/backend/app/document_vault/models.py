@@ -138,8 +138,35 @@ class ReviewerResponse(BaseModel):
     granted_at: str
 
 
+class ReviewQueueItem(VersionResponse):
+    can_review_extraction: bool
+    can_approve_business: bool
+
+
 class ReviewQueueResponse(BaseModel):
-    items: list[VersionResponse]
+    items: list[ReviewQueueItem]
+
+
+class ReviewerCandidateResponse(BaseModel):
+    user_id: int
+    email: str
+    role: Literal["hr_reviewer"] = "hr_reviewer"
+
+
+class ReviewerAssignmentDocumentResponse(BaseModel):
+    document_id: str
+    title: str
+    owner_user_id: int
+    version_id: str
+    version_number: int
+    extraction_status: str | None
+    reviewer_user_id: int | None = None
+    reviewer_email: str | None = None
+
+
+class ReviewerAssignmentOverviewResponse(BaseModel):
+    reviewers: list[ReviewerCandidateResponse] = Field(default_factory=list)
+    documents: list[ReviewerAssignmentDocumentResponse] = Field(default_factory=list)
 
 
 class AmendmentChangeResponse(BaseModel):

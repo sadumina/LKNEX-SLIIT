@@ -1,3 +1,5 @@
+import os
+
 from app.knowledge_base.ingestion import DocumentMeta
 from app.knowledge_base.effective_documents import (
     intersect_permissions,
@@ -490,7 +492,9 @@ def test_publish_effective_document(monkeypatch, tmp_path):
         assert base in (original, updated)
         store_paths.append(path)
         assert path.parent == tmp_path
-        assert path.stat().st_mode & 0o777 == 0o700
+        assert path.is_dir() and not path.is_symlink()
+        if os.name != "nt":
+            assert path.stat().st_mode & 0o777 == 0o700
         return updated
 
     monkeypatch.setattr(

@@ -5,7 +5,7 @@ import {
   AlertTriangle, ArrowRight, CalendarDays, Check, CheckCircle2, Clock3,
   Download, Eye, FileArchive, FileCheck2, FileClock, FileSearch, FileText,
   Filter, History, Info, LoaderCircle, LockKeyhole, Search,
-  ShieldCheck, UploadCloud, UserRound, X,
+  RefreshCw, ShieldCheck, UploadCloud, UserRound, X,
 } from "lucide-react"
 import { toast } from "sonner"
 import { useAuth } from "@/components/auth-provider"
@@ -56,6 +56,7 @@ export function DocumentGovernanceWorkspace() {
   const [typeFilter, setTypeFilter] = useState("all")
   const [statusFilter, setStatusFilter] = useState("all")
   const [loading, setLoading] = useState(true)
+  const [refreshing, setRefreshing] = useState(false)
   const [error, setError] = useState("")
   const [detailsOpen, setDetailsOpen] = useState(false)
   const [uploadOpen, setUploadOpen] = useState(false)
@@ -70,7 +71,9 @@ export function DocumentGovernanceWorkspace() {
       .then(async (items) => {
         if (!active) return
         setDocuments(items)
-        const pending = items.find((item) => item.status === "pending_review")
+        const pending = items.find(
+          (item) => item.canReview && item.extractionAvailable,
+        )
         const first = pending ?? items[0]
         if (!first) return
         setSelectedId(first.id)
@@ -85,7 +88,18 @@ export function DocumentGovernanceWorkspace() {
       })
       .catch((caught) => { if (active) setError(caught instanceof Error ? caught.message : "Unable to load document governance data") })
       .finally(() => { if (active) setLoading(false) })
-    return () => { active = false }
+    const refreshAssignments = () => {
+      documentService.listDocuments()
+        .then((items) => { if (active) setDocuments(items) })
+        .catch(() => undefined)
+    }
+    const timer = window.setInterval(refreshAssignments, 5_000)
+    window.addEventListener("focus", refreshAssignments)
+    return () => {
+      active = false
+      window.clearInterval(timer)
+      window.removeEventListener("focus", refreshAssignments)
+    }
   }, [account?.role])
 
   const selected = documents.find((document) => document.id === selectedId) ?? documents[0]
@@ -107,7 +121,32 @@ export function DocumentGovernanceWorkspace() {
   if (loading) return <div className="grid min-h-[620px] place-items-center"><div className="text-center"><LoaderCircle className="mx-auto size-7 animate-spin text-violet-600" /><p className="mt-3 text-xs font-semibold text-slate-600">Loading governed documents…</p></div></div>
 
   const openDocument = (document: GovernanceDocument) => { setSelectedId(document.id); setDetailsOpen(true) }
+  const refreshAccess = async () => {
+    setRefreshing(true)
+    try {
+      const items = await documentService.listDocuments()
+      setDocuments(items)
+      setError("")
+      toast.success("Reviewer access refreshed")
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "Unable to refresh reviewer access")
+    } finally {
+      setRefreshing(false)
+    }
+  }
   const chooseForReview = async (document: GovernanceDocument) => {
+    if (!document.canReview) {
+      setError(
+        "This document is pending, but it is not assigned to your reviewer account. An administrator must assign you before extraction can be opened.",
+      )
+      return
+    }
+    if (!document.extractionAvailable) {
+      setError(
+        "This assigned version has no extraction record yet. Ask an administrator to retry document extraction before review.",
+      )
+      return
+    }
     try {
       setSelectedId(document.id)
       const result = await documentService.compareVersions(document.id)
@@ -128,8 +167,13 @@ export function DocumentGovernanceWorkspace() {
     const items = await documentService.listDocuments()
     setDocuments(items)
     if (selectedId) {
-      const result = await documentService.compareVersions(selectedId)
-      setComparison(result)
+      const selectedItem = items.find((item) => item.id === selectedId)
+      if (selectedItem?.canReview && selectedItem.extractionAvailable) {
+        const result = await documentService.compareVersions(selectedId)
+        setComparison(result)
+      } else {
+        setComparison(null)
+      }
     }
   }
 
@@ -137,7 +181,7 @@ export function DocumentGovernanceWorkspace() {
     <header className="border border-slate-800 bg-[#07101f] px-6 py-6 text-white sm:px-7">
       <div className="flex flex-col justify-between gap-5 lg:flex-row lg:items-end">
         <div><div className="flex items-center gap-2 font-mono text-[9px] font-bold uppercase tracking-[0.2em] text-cyan-300"><ShieldCheck className="size-3.5" />HR document governance</div><h1 className="mt-3 text-3xl font-bold tracking-[-0.04em]">Document vault & amendment review</h1><p className="mt-2 max-w-3xl text-sm leading-6 text-slate-400">Control effective HR knowledge, compare proposed versions, and review every amendment before it can enter the retrieval pipeline.</p></div>
-        <Button onClick={() => setUploadOpen(true)} className="bg-[#3478f6] text-white hover:bg-blue-600"><UploadCloud />Upload document</Button>
+        <div className="flex flex-wrap gap-2"><Button variant="outline" onClick={() => void refreshAccess()} disabled={refreshing} className="border-slate-600 bg-transparent text-white hover:bg-white/10 hover:text-white">{refreshing ? <LoaderCircle className="animate-spin" /> : <RefreshCw />}Refresh access</Button><Button onClick={() => setUploadOpen(true)} className="bg-[#3478f6] text-white hover:bg-blue-600"><UploadCloud />Upload document</Button></div>
       </div>
       <div className="mt-6 flex flex-wrap items-center gap-x-5 gap-y-2 border-t border-white/10 pt-4 font-mono text-[8px] uppercase tracking-wider text-slate-400"><span className="flex items-center gap-2 text-emerald-400"><span className="size-1.5 rounded-full bg-emerald-400" />SQLite vault connected</span><span>Default-deny access</span><span>Immutable version history</span><span className="text-cyan-300">Approved resolved sections → authorized retrieval</span></div>
     </header>
@@ -166,7 +210,7 @@ function VaultView({ documents, stats, query, setQuery, typeFilter, setTypeFilte
   return <div className="mt-5 space-y-5">
     <section className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">{cards.map(([label, value, Icon, tone]) => <div key={label} className={cn("border bg-white p-4", tone === "blue" && "border-l-2 border-blue-500", tone === "emerald" && "border-l-2 border-emerald-500", tone === "violet" && "border-l-2 border-violet-500", tone === "slate" && "border-l-2 border-slate-400")}><div className="flex items-center justify-between"><div><p className="font-mono text-[8px] font-bold uppercase tracking-[0.14em] text-slate-400">{label}</p><p className="mt-2 text-2xl font-bold text-slate-950">{value}</p></div><span className="grid size-10 place-items-center bg-slate-50 text-slate-600"><Icon className="size-4" /></span></div></div>)}</section>
     <section className="border border-slate-200 bg-white"><header className="flex flex-col gap-4 border-b border-slate-200 p-4 xl:flex-row xl:items-center xl:justify-between"><div><h2 className="text-sm font-bold text-slate-950">Governed HR documents</h2><p className="mt-1 text-[10px] text-slate-500">Live metadata from the authenticated SQLite document vault</p></div><div className="flex flex-col gap-2 sm:flex-row"><label className="relative"><Search className="absolute left-3 top-1/2 size-3.5 -translate-y-1/2 text-slate-400" /><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search documents" className="h-10 w-full border border-slate-200 bg-slate-50 pl-9 pr-3 text-xs outline-none focus:border-blue-500 sm:w-64" /></label><Select value={typeFilter} onChange={setTypeFilter} label="Document type" options={["all", "Document", "Policy", "Procedure", "Handbook", "Standard"]} /><Select value={statusFilter} onChange={setStatusFilter} label="Status" options={["all", "active", "pending_review", "superseded", "rejected"]} /></div></header>
-      <div className="overflow-x-auto"><table className="w-full min-w-[900px] text-left"><thead className="bg-slate-50 font-mono text-[8px] uppercase tracking-wider text-slate-500"><tr><th className="px-5 py-3">Document</th><th className="px-4 py-3">Category</th><th className="px-4 py-3">Owner</th><th className="px-4 py-3">Version</th><th className="px-4 py-3">Last updated</th><th className="px-4 py-3">Status</th><th className="px-5 py-3 text-right">Actions</th></tr></thead><tbody className="divide-y divide-slate-100">{documents.map((document) => <tr key={document.id} className="transition hover:bg-slate-50/80"><td className="px-5 py-4"><button onClick={() => onOpen(document)} className="text-left"><span className="block text-xs font-semibold text-slate-900 hover:text-blue-700">{document.title}</span><span className="mt-1 block font-mono text-[8px] text-slate-400">{document.id} · {document.access}</span></button></td><td className="px-4 py-4 text-[10px] text-slate-600">{document.type}</td><td className="px-4 py-4 text-[10px] text-slate-600">{document.owner}</td><td className="px-4 py-4 font-mono text-[10px] font-semibold text-slate-700">{document.currentVersion}</td><td className="px-4 py-4 text-[10px] text-slate-600">{formatDate(document.updatedAt)}</td><td className="px-4 py-4"><StatusBadge status={document.status} /></td><td className="px-5 py-4"><div className="flex justify-end gap-2"><Button size="sm" variant="outline" onClick={() => onOpen(document)}><Eye />Details</Button>{document.status === "pending_review" && <Button size="sm" onClick={() => void onReview(document)} className="bg-violet-600 text-white hover:bg-violet-700"><FileCheck2 />Review</Button>}</div></td></tr>)}</tbody></table></div>
+      <div className="overflow-x-auto"><table className="w-full min-w-[900px] text-left"><thead className="bg-slate-50 font-mono text-[8px] uppercase tracking-wider text-slate-500"><tr><th className="px-5 py-3">Document</th><th className="px-4 py-3">Category</th><th className="px-4 py-3">Owner</th><th className="px-4 py-3">Version</th><th className="px-4 py-3">Last updated</th><th className="px-4 py-3">Status</th><th className="px-5 py-3 text-right">Actions</th></tr></thead><tbody className="divide-y divide-slate-100">{documents.map((document) => <tr key={document.id} className="transition hover:bg-slate-50/80"><td className="px-5 py-4"><button onClick={() => onOpen(document)} className="text-left"><span className="block text-xs font-semibold text-slate-900 hover:text-blue-700">{document.title}</span><span className="mt-1 block font-mono text-[8px] text-slate-400">{document.id} · {document.access}</span></button></td><td className="px-4 py-4 text-[10px] text-slate-600">{document.type}</td><td className="px-4 py-4 text-[10px] text-slate-600">{document.owner}</td><td className="px-4 py-4 font-mono text-[10px] font-semibold text-slate-700">{document.currentVersion}</td><td className="px-4 py-4 text-[10px] text-slate-600">{formatDate(document.updatedAt)}</td><td className="px-4 py-4"><StatusBadge status={document.status} /></td><td className="px-5 py-4"><div className="flex items-center justify-end gap-2"><Button size="sm" variant="outline" onClick={() => onOpen(document)}><Eye />Details</Button>{document.canReview && document.extractionAvailable && <Button size="sm" onClick={() => void onReview(document)} className="bg-violet-600 text-white hover:bg-violet-700"><FileCheck2 />Review</Button>}{document.status === "pending_review" && !document.canReview && <span className="font-mono text-[8px] uppercase text-slate-400">Awaiting assignment</span>}{document.canReview && !document.extractionAvailable && <span className="font-mono text-[8px] uppercase text-amber-600">Extraction unavailable</span>}</div></td></tr>)}</tbody></table></div>
       {!documents.length && <div className="px-6 py-16 text-center"><FileSearch className="mx-auto size-8 text-slate-300" /><p className="mt-3 text-sm font-semibold text-slate-700">No documents match these filters</p><button onClick={onUpload} className="mt-3 text-xs font-semibold text-blue-700">Upload a new document</button></div>}
     </section>
   </div>
@@ -292,7 +336,7 @@ function DetailsOverlay({ document, onClose, onReview }: { document: GovernanceD
     </div>
     <div className="mt-5 border border-slate-200 bg-slate-50 p-4"><p className="font-mono text-[8px] font-bold uppercase text-slate-400">Document purpose</p><p className="mt-2 text-xs leading-6 text-slate-700">{document.description}</p></div>
     <div className="mt-5"><p className="font-mono text-[8px] font-bold uppercase text-slate-400">Version history</p><div className="mt-3 space-y-2">{document.versions.map((version) => <div key={version.id} className="flex items-center gap-3 border border-slate-200 p-3"><Clock3 className="size-4 text-slate-400" /><div className="flex-1"><p className="text-[10px] font-semibold text-slate-800">{version.version} · {readable(version.status)}</p><p className="mt-1 text-[8px] text-slate-400">Uploaded {formatDate(version.uploadedAt)} · effective {formatDate(version.effectiveDate)}</p></div></div>)}</div></div>
-    <div className="mt-6 flex flex-wrap justify-end gap-2"><Button variant="outline" disabled={!downloadable} onClick={() => downloadable && void documentService.downloadOriginal(document.id, downloadable.id).catch((caught: unknown) => toast.error("Download failed", { description: caught instanceof Error ? caught.message : "The vault denied this download." }))}><Download />Download original</Button>{document.status === "pending_review" && <Button onClick={onReview} className="bg-violet-600 text-white hover:bg-violet-700"><FileCheck2 />Review pending version</Button>}</div>
+    <div className="mt-6 flex flex-wrap justify-end gap-2"><Button variant="outline" disabled={!downloadable} onClick={() => downloadable && void documentService.downloadOriginal(document.id, downloadable.id).catch((caught: unknown) => toast.error("Download failed", { description: caught instanceof Error ? caught.message : "The vault denied this download." }))}><Download />Download original</Button>{document.canReview && document.extractionAvailable && <Button onClick={onReview} className="bg-violet-600 text-white hover:bg-violet-700"><FileCheck2 />Review pending version</Button>}{document.status === "pending_review" && !document.canReview && <span className="self-center font-mono text-[8px] uppercase text-slate-400">Awaiting reviewer assignment</span>}{document.canReview && !document.extractionAvailable && <span className="self-center font-mono text-[8px] uppercase text-amber-600">Extraction unavailable</span>}</div>
   </Overlay>
 }
 
