@@ -1,6 +1,8 @@
 annotated-doc==0.0.7
 # Document upload and extraction runtime dependencies used by the API routes.
--r requirements-document-extraction.txt
+Pillow>=12,<14
+pypdf>=6.4,<8
+python-multipart>=0.0.20,<1
 annotated-types==0.8.0
 anyio==4.16.0
 click==8.5.1
