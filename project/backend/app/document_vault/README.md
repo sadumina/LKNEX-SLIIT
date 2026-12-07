@@ -76,7 +76,9 @@ role checks are not authorization.
 HR and Admin accounts may upload. The uploader owns the new document. Admin
 replaces document permissions and reviewer assignments. Other users need an
 explicit user/role read grant; ordinary readers see only effective versions.
-Assigned HR reviewers can access assigned extraction-review sources and
+An administrator first grants reviewer capability to an existing HR account,
+then assigns that active HR Reviewer to a pending document. Assigned HR
+reviewers can access assigned extraction-review sources and
 pending versions. Business reviewers need an explicit `can_approve_business`
 grant and must be HR or Admin. Admin does not receive universal document-read
 access. Unauthorized record lookups generally return 404 to avoid confirming
@@ -205,6 +207,8 @@ an object wrapper). A visible version resembles:
 
 | Method and URL | Authorization / request | Success response |
 |---|---|---|
+| `GET /api/admin/hr-reviewers` | Authenticated Admin only. | `200 HrReviewerAccount[]` containing every base HR account and its explicit reviewer-capability status. |
+| `PATCH /api/admin/hr-reviewers/{user_id}` | Authenticated Admin only. JSON `{"active":true}` grants reviewer capability; `{"active":false}` revokes it. | `200 HrReviewerAccount`. The target's sessions are invalidated. Revocation also removes document reviewer grants and records audit events. |
 | `POST /api/documents` | HR or Admin. Multipart: required `file`, `title` (1–200 chars). | `201 UploadResponse`; normally `PENDING_REVIEW` and Member 2's current extraction status. |
 | `GET /api/documents?limit=50` | Any authenticated account; owned or explicitly readable documents. `limit` 1–100. | `200 {"documents":[DocumentResponse,...]}`. Each document has `document_id`, `title`, `owner_user_id`, timestamps, and visible `versions`. |
 | `GET /api/documents/review-queue?limit=50` | HR/Admin; only explicitly assigned pending versions for granted capabilities. `limit` 1–100. | `200 {"items":[VersionResponse,...]}`. |

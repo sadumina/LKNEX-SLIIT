@@ -48,3 +48,16 @@ class LoginResponse(BaseModel):
     access_token: str
     token_type: Literal["bearer"] = "bearer"
     expires_in: int
+
+
+class HrReviewerAssignmentRequest(BaseModel):
+    active: bool
+
+
+class HrReviewerAccount(BaseModel):
+    id: int
+    email: str
+    role: Literal["hr", "hr_reviewer"]
+    reviewer_active: bool
+    assigned_by: str | None = None
+    assigned_at: str | None = None

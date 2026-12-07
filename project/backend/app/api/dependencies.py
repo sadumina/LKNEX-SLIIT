@@ -119,6 +119,15 @@ def require_admin(
     return role
 
 
+def require_admin_account(
+    account: RegisteredUser = Depends(require_account),
+) -> RegisteredUser:
+    """Require an authenticated administrator and retain their audit identity."""
+    if account.role != "admin":
+        raise HTTPException(status_code=403, detail="Admin access required")
+    return account
+
+
 def require_review_account(
     account: RegisteredUser = Depends(require_account),
 ) -> RegisteredUser:

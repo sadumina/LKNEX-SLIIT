@@ -294,6 +294,96 @@ def set_hr_reviewer_assignment(
     }
 
 
+def list_hr_reviewer_accounts(conn: sqlite3.Connection) -> list[dict]:
+    """List HR accounts and their explicit reviewer-capability state."""
+    rows = conn.execute(
+        """SELECT u.id, u.email,
+                  CASE WHEN COALESCE(h.active, 0) = 1 THEN 'hr_reviewer' ELSE 'hr' END AS role,
+                  COALESCE(h.active, 0) AS reviewer_active,
+                  h.assigned_by, h.assigned_at
+           FROM users u
+           LEFT JOIN hr_reviewer_assignments h ON h.user_id = u.id
+           WHERE u.account_role = 'hr'
+           ORDER BY u.email"""
+    ).fetchall()
+    return [dict(row) for row in rows]
+
+
+def set_hr_reviewer_assignment_for_user(
+    conn: sqlite3.Connection,
+    *,
+    user_id: int,
+    actor: str,
+    actor_user_id: int,
+    active: bool,
+) -> dict:
+    """Grant or revoke reviewer capability by account ID with auditable cleanup."""
+    user = conn.execute(
+        "SELECT id, email, account_role FROM users WHERE id = ?", (user_id,)
+    ).fetchone()
+    if user is None:
+        raise LookupError("HR account not found")
+    if user["account_role"] != "hr":
+        raise ValueError("Only an HR account can receive HR reviewer capability")
+
+    now = utc_now()
+    with conn:
+        conn.execute(
+            "INSERT INTO hr_reviewer_assignments (user_id, assigned_by, assigned_at, active) "
+            "VALUES (?, ?, ?, ?) ON CONFLICT(user_id) DO UPDATE SET assigned_by = excluded.assigned_by, "
+            "assigned_at = excluded.assigned_at, active = excluded.active",
+            (user["id"], actor, now, int(active)),
+        )
+
+        revoked_grants = []
+        if not active:
+            revoked_grants = conn.execute(
+                "SELECT document_id, version_id FROM document_reviewer_grants "
+                "WHERE reviewer_user_id = ?",
+                (user["id"],),
+            ).fetchall()
+            conn.execute(
+                "DELETE FROM document_reviewer_grants WHERE reviewer_user_id = ?",
+                (user["id"],),
+            )
+            for grant in revoked_grants:
+                conn.execute(
+                    """INSERT INTO document_audit_events
+                       (document_id, version_id, actor_user_id, event_type, metadata, created_at)
+                       VALUES (?, ?, ?, 'reviewer_access_revoked', ?, ?)""",
+                    (
+                        grant["document_id"],
+                        grant["version_id"],
+                        actor_user_id,
+                        _to_json({"reviewer_user_id": user["id"]}),
+                        now,
+                    ),
+                )
+
+        # Capability changes take effect only through a newly authenticated session.
+        conn.execute("DELETE FROM user_sessions WHERE user_id = ?", (user["id"],))
+        conn.execute(
+            "INSERT INTO account_security_events (user_id, actor, event, details, created_at) "
+            "VALUES (?, ?, ?, ?, ?)",
+            (
+                user["id"],
+                actor,
+                "hr_reviewer_granted" if active else "hr_reviewer_revoked",
+                _to_json({
+                    "email": user["email"],
+                    "revoked_document_grants": len(revoked_grants),
+                }),
+                now,
+            ),
+        )
+
+    return next(
+        account
+        for account in list_hr_reviewer_accounts(conn)
+        if account["id"] == user["id"]
+    )
+
+
 # Verification runs
 def start_run(
     conn: sqlite3.Connection,

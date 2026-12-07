@@ -12,6 +12,7 @@ from app.api.routes.verify import router as verify_router
 from app.api.routes.reviews import router as reviews_router
 from app.api.routes.document_extractions import router as document_extractions_router
 from app.api.routes.documents import router as documents_router
+from app.api.routes.admin import router as admin_router
 from app.document_vault.adapters import DocumentExtractionVaultAdapter, ManagedEvidenceProvider
 from app.document_vault.repository import init_document_vault_db
 from app.document_vault.service import DocumentVaultService
@@ -87,3 +88,4 @@ app.include_router(chat_router)
 app.include_router(reviews_router)
 app.include_router(document_extractions_router)
 app.include_router(documents_router)
+app.include_router(admin_router)

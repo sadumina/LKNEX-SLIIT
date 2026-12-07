@@ -71,6 +71,15 @@ export type ReviewerAssignmentOverview = {
   documents: ReviewerAssignmentDocument[]
 }
 
+export type HrReviewerAccount = {
+  id: number
+  email: string
+  role: "hr" | "hr_reviewer"
+  reviewer_active: boolean
+  assigned_by: string | null
+  assigned_at: string | null
+}
+
 const encode = (value: string) => encodeURIComponent(value)
 const downloadUrl = (documentId: string, versionId: string) =>
   `${API_URL}/api/documents/${encode(documentId)}/versions/${encode(versionId)}/download`
@@ -181,6 +190,17 @@ export const documentService = {
   getReviewerAssignmentOverview() {
     return api<ReviewerAssignmentOverview>(
       "/api/documents/reviewer-assignment-overview",
+    )
+  },
+
+  listHrReviewerAccounts() {
+    return api<HrReviewerAccount[]>("/api/admin/hr-reviewers")
+  },
+
+  setHrReviewerAccess(userId: number, active: boolean) {
+    return api<HrReviewerAccount>(
+      `/api/admin/hr-reviewers/${userId}`,
+      { method: "PATCH", body: JSON.stringify({ active }) },
     )
   },
 
