@@ -1,4 +1,4 @@
-export type Role = "user" | "systems_engineer" | "hr" | "admin"
+export type Role = "user" | "systems_engineer" | "hr" | "hr_reviewer" | "admin"
 export type Account = { id: number; email: string; role: Role }
 export const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://127.0.0.1:8000"
 

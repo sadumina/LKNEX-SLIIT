@@ -10,8 +10,8 @@ import { Button } from "@/components/ui/button"
 import { Sheet, SheetContent, SheetTrigger } from "@/components/ui/sheet"
 import { cn } from "@/lib/utils"
 
-const labels = { user: "Employee", systems_engineer: "Systems Engineer", hr: "HR Reviewer", admin: "Administrator" }
-const workspaceNames = { user: "Employee workspace", systems_engineer: "Systems workspace", hr: "Review workspace", admin: "Administration workspace" }
+const labels = { user: "Employee", systems_engineer: "Systems Engineer", hr: "HR", hr_reviewer: "HR Reviewer", admin: "Administrator" }
+const workspaceNames = { user: "Employee workspace", systems_engineer: "Systems workspace", hr: "HR workspace", hr_reviewer: "Review workspace", admin: "Administration workspace" }
 
 export function AppShell({ children }: { children: React.ReactNode }) {
   const { account, loading, logout } = useAuth()
@@ -20,13 +20,13 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   if (loading || !account) return <div className="grid min-h-screen place-items-center bg-slate-950"><div className="flex items-center gap-3 text-sm text-slate-400"><span className="size-4 animate-spin rounded-full border-2 border-violet-900 border-t-violet-400" />Loading secure workspace…</div></div>
 
   const links = [
-    { href: "/workspace", label: "Overview", icon: Gauge, roles: ["user", "systems_engineer", "hr", "admin"], group: "core" },
-    { href: "/workspace/chat", label: "Verified chatbot", icon: Bot, roles: ["user", "systems_engineer", "hr", "admin"], group: "core" },
-    { href: "/workspace/activity", label: "My activity", icon: Activity, roles: ["user", "systems_engineer", "hr", "admin"], group: "core" },
+    { href: "/workspace", label: "Overview", icon: Gauge, roles: ["user", "systems_engineer", "hr", "hr_reviewer", "admin"], group: "core" },
+    { href: "/workspace/chat", label: "Verified chatbot", icon: Bot, roles: ["user", "systems_engineer", "hr", "hr_reviewer", "admin"], group: "core" },
+    { href: "/workspace/activity", label: "My activity", icon: Activity, roles: ["user", "systems_engineer", "hr", "hr_reviewer", "admin"], group: "core" },
     { href: "/systems/orchestration", label: "Agent orchestration", icon: Workflow, roles: ["systems_engineer", "admin"], group: "operations" },
     { href: "/systems/runs", label: "Verification runs", icon: ClipboardCheck, roles: ["systems_engineer", "admin"], group: "operations" },
-    { href: "/hr/reviews", label: "Human review", icon: Users, roles: ["hr", "admin"], group: "operations" },
-    { href: "/hr/documents", label: "Document governance", icon: FileArchive, roles: ["hr"], group: "operations" },
+    { href: "/hr/reviews", label: "Human review", icon: Users, roles: ["hr", "hr_reviewer", "admin"], group: "operations" },
+    { href: "/hr/documents", label: "Document governance", icon: FileArchive, roles: ["hr", "hr_reviewer"], group: "operations" },
     { href: "/admin/overview", label: "Admin overview", icon: ShieldCheck, roles: ["admin"], group: "administration" },
   ].filter((item) => item.roles.includes(account.role))
 

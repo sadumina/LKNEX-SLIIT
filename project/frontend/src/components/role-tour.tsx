@@ -7,6 +7,7 @@ import { Role } from "@/lib/api"
 const roleStep: Record<Role, Step> = {
   user: { target: '[data-tour="nav-chat"]', title: "Verified chatbot", content: "Ask questions here. Every answer passes evidence, fact, security, and policy checks before release.", placement: "right" },
   hr: { target: '[data-tour="nav-reviews"]', title: "Human review queue", content: "Inspect responses held by policy controls, then approve, correct, or block them with an auditable decision.", placement: "right" },
+  hr_reviewer: { target: '[data-tour="nav-documents"]', title: "Document review", content: "Claim pending document versions, compare their changes, and make an auditable activation decision.", placement: "right" },
   systems_engineer: { target: '[data-tour="nav-orchestration"]', title: "Agent orchestration", content: "Monitor supervisor handoffs, specialist agents, shared state, and live execution progress.", placement: "right" },
   admin: { target: '[data-tour="nav-admin"]', title: "Administration overview", content: "Review fleet-wide health, security risk, policy outcomes, latency, and reviewer workload.", placement: "right" },
 }

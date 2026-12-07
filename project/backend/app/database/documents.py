@@ -43,6 +43,9 @@ CREATE TABLE IF NOT EXISTS governed_document_versions (
     reviewed_by         TEXT,
     reviewed_at         TEXT,
     review_notes        TEXT,
+    assigned_reviewer   TEXT,
+    assigned_at         TEXT,
+    review_started_at   TEXT,
     indexed_chunk_count INTEGER NOT NULL DEFAULT 0,
     UNIQUE (document_id, version_number)
 );
@@ -81,6 +84,18 @@ CREATE INDEX IF NOT EXISTS idx_governed_audit_document ON governed_document_audi
 
 def init_document_schema(connection: sqlite3.Connection) -> None:
     connection.executescript(_SCHEMA)
+    columns = {row["name"] for row in connection.execute("PRAGMA table_info(governed_document_versions)")}
+    for name, definition in (
+        ("assigned_reviewer", "TEXT"),
+        ("assigned_at", "TEXT"),
+        ("review_started_at", "TEXT"),
+    ):
+        if name not in columns:
+            connection.execute(f"ALTER TABLE governed_document_versions ADD COLUMN {name} {definition}")
+    connection.execute(
+        "CREATE INDEX IF NOT EXISTS idx_governed_versions_review_queue "
+        "ON governed_document_versions(status, assigned_reviewer, uploaded_at DESC)"
+    )
 
 
 def new_id(prefix: str) -> str:
@@ -160,7 +175,7 @@ def _document_row(connection: sqlite3.Connection, row: sqlite3.Row) -> dict:
 
 def list_versions(connection: sqlite3.Connection, document_id: str) -> list[dict]:
     rows = connection.execute("SELECT * FROM governed_document_versions WHERE document_id = ? ORDER BY uploaded_at DESC", (document_id,))
-    return [{"id": row["version_id"], "version": row["version_number"], "status": row["status"], "uploadedAt": row["uploaded_at"][:10], "effectiveDate": row["effective_date"], "reviewer": row["reviewed_by"], "extractionQuality": row["extraction_quality"], "processingStatus": row["processing_status"], "indexedChunkCount": row["indexed_chunk_count"]} for row in rows]
+    return [{"id": row["version_id"], "version": row["version_number"], "status": row["status"], "uploadedAt": row["uploaded_at"][:10], "effectiveDate": row["effective_date"], "reviewer": row["reviewed_by"], "assignedReviewer": row["assigned_reviewer"], "uploadedBy": row["uploaded_by"], "extractionQuality": row["extraction_quality"], "processingStatus": row["processing_status"], "indexedChunkCount": row["indexed_chunk_count"]} for row in rows]
 
 
 def get_version(connection: sqlite3.Connection, version_id: str) -> dict | None:
@@ -199,9 +214,62 @@ def comparison(connection: sqlite3.Connection, document_id: str) -> dict | None:
         "documentId": document_id, "proposedVersionId": proposed["version_id"], "currentVersion": parent["version_number"] if parent else "None",
         "proposedVersion": proposed["version_number"], "currentEffectiveDate": parent["effective_date"] if parent else proposed["effective_date"],
         "proposedEffectiveDate": proposed["effective_date"], "partialAmendment": proposed["upload_kind"] == "amendment",
+        "uploadedBy": proposed["uploaded_by"], "assignedReviewer": proposed["assigned_reviewer"],
         "qualityWarnings": (["This is a partial amendment. Omitted sections are preserved and are not classified as removed."] if proposed["upload_kind"] == "amendment" else []) + (["Extraction quality is below the recommended threshold; verify the original file."] if proposed["extraction_quality"] < 80 else []),
         "changes": [{"id": row["change_id"], "section": row["section_key"], "type": row["change_type"], "oldContent": row["old_content"], "proposedContent": row["proposed_content"], "summary": row["summary"], "required": bool(row["required"]), "decision": row["decision"], "comment": row["comment"]} for row in rows],
     }
+
+
+def list_review_queue(connection: sqlite3.Connection) -> list[dict]:
+    rows = connection.execute(
+        "SELECT v.version_id, v.document_id, v.version_number, v.uploaded_by, v.uploaded_at, v.effective_date, "
+        "v.assigned_reviewer, v.assigned_at, d.title, d.category, d.access_level "
+        "FROM governed_document_versions v JOIN governed_documents d ON d.document_id = v.document_id "
+        "WHERE v.status = 'proposed' ORDER BY v.uploaded_at DESC"
+    )
+    return [
+        {
+            "documentId": row["document_id"],
+            "versionId": row["version_id"],
+            "title": row["title"],
+            "version": row["version_number"],
+            "uploadedBy": row["uploaded_by"],
+            "assignedReviewer": row["assigned_reviewer"],
+            "uploadedAt": row["uploaded_at"],
+            "effectiveDate": row["effective_date"],
+            "status": "in_review" if row["assigned_reviewer"] else "pending",
+        }
+        for row in rows
+    ]
+
+
+def claim_review(connection: sqlite3.Connection, version_id: str, reviewer: str) -> dict:
+    now = utc_now()
+    with connection:
+        version = get_version(connection, version_id)
+        if version is None or version["status"] != "proposed":
+            raise ValueError("Version does not exist or is not pending review")
+        if version["uploaded_by"] == reviewer:
+            raise ValueError("The uploader cannot review their own document")
+        if version["assigned_reviewer"] not in (None, reviewer):
+            raise ValueError("This review is already assigned to another reviewer")
+        updated = connection.execute(
+            "UPDATE governed_document_versions SET assigned_reviewer = ?, assigned_at = COALESCE(assigned_at, ?), "
+            "review_started_at = COALESCE(review_started_at, ?) WHERE version_id = ? AND status = 'proposed' "
+            "AND (assigned_reviewer IS NULL OR assigned_reviewer = ?)",
+            (reviewer, now, now, version_id, reviewer),
+        )
+        if updated.rowcount != 1:
+            raise ValueError("The review could not be claimed")
+        log_event(connection, version["document_id"], version_id, reviewer, "review_claimed")
+    return {"versionId": version_id, "assignedReviewer": reviewer, "status": "in_review"}
+
+
+def assert_reviewer(version: dict, reviewer: str) -> None:
+    if version["uploaded_by"] == reviewer:
+        raise ValueError("The uploader cannot review or approve their own document")
+    if version["assigned_reviewer"] != reviewer:
+        raise ValueError("Claim this review before recording decisions")
 
 
 def decide_change(connection: sqlite3.Connection, change_id: str, reviewer: str, decision: str, comment: str | None) -> dict:
@@ -209,6 +277,8 @@ def decide_change(connection: sqlite3.Connection, change_id: str, reviewer: str,
         row = connection.execute("SELECT c.*, v.document_id FROM governed_document_changes c JOIN governed_document_versions v ON v.version_id = c.version_id WHERE c.change_id = ?", (change_id,)).fetchone()
         if row is None:
             raise KeyError(change_id)
+        version = get_version(connection, row["version_id"])
+        assert_reviewer(version, reviewer)
         connection.execute("UPDATE governed_document_changes SET reviewer = ?, decision = ?, comment = ?, decided_at = ? WHERE change_id = ?", (reviewer, decision, comment, utc_now(), change_id))
         log_event(connection, row["document_id"], row["version_id"], reviewer, "change_reviewed", {"change_id": change_id, "decision": decision})
     return {"changeId": change_id, "decision": decision}
@@ -228,6 +298,7 @@ def activate_version(connection: sqlite3.Connection, version_id: str, reviewer: 
     version = get_version(connection, version_id)
     if version is None or version["status"] != "proposed":
         raise ValueError("Version does not exist or is not proposed")
+    assert_reviewer(version, reviewer)
     now = utc_now()
     with connection:
         connection.execute("UPDATE governed_document_versions SET status = 'superseded' WHERE document_id = ? AND status = 'effective'", (version["document_id"],))
@@ -241,6 +312,7 @@ def reject_version(connection: sqlite3.Connection, version_id: str, reviewer: st
     version = get_version(connection, version_id)
     if version is None or version["status"] != "proposed":
         raise ValueError("Version does not exist or is not proposed")
+    assert_reviewer(version, reviewer)
     with connection:
         connection.execute("UPDATE governed_document_versions SET status = 'rejected', reviewed_by = ?, reviewed_at = ?, review_notes = ? WHERE version_id = ?", (reviewer, utc_now(), notes, version_id))
         active = connection.execute("SELECT version_id FROM governed_document_versions WHERE document_id = ? AND status = 'effective'", (version["document_id"],)).fetchone()

@@ -54,6 +54,22 @@ CREATE TABLE IF NOT EXISTS user_sessions (
 
 CREATE INDEX IF NOT EXISTS idx_user_sessions_expiry ON user_sessions(expires_at);
 
+CREATE TABLE IF NOT EXISTS hr_reviewer_assignments (
+    user_id     INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+    assigned_by TEXT NOT NULL,
+    assigned_at TEXT NOT NULL,
+    active      INTEGER NOT NULL DEFAULT 1 CHECK (active IN (0, 1))
+);
+
+CREATE TABLE IF NOT EXISTS account_security_events (
+    event_id   INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id    INTEGER REFERENCES users(id) ON DELETE SET NULL,
+    actor      TEXT NOT NULL,
+    event      TEXT NOT NULL,
+    details    TEXT,
+    created_at TEXT NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS verification_runs (
     run_id       TEXT PRIMARY KEY,
     user_id      INTEGER REFERENCES users(id),
@@ -219,6 +235,47 @@ def get_db() -> Iterator[sqlite3.Connection]:
         yield conn
     finally:
         conn.close()
+
+
+def set_hr_reviewer_assignment(
+    conn: sqlite3.Connection,
+    *,
+    email: str,
+    actor: str,
+    active: bool = True,
+) -> dict:
+    """Grant or revoke HR reviewer capability and invalidate active sessions."""
+    normalized = email.strip().lower()
+    with conn:
+        user = conn.execute(
+            "SELECT id, email, account_role FROM users WHERE email = ?", (normalized,)
+        ).fetchone()
+        if user is None:
+            raise ValueError("Account not found")
+        if user["account_role"] != "hr":
+            raise ValueError("Only an HR account can receive HR reviewer capability")
+        conn.execute(
+            "INSERT INTO hr_reviewer_assignments (user_id, assigned_by, assigned_at, active) "
+            "VALUES (?, ?, ?, ?) ON CONFLICT(user_id) DO UPDATE SET assigned_by = excluded.assigned_by, "
+            "assigned_at = excluded.assigned_at, active = excluded.active",
+            (user["id"], actor, utc_now(), int(active)),
+        )
+        conn.execute("DELETE FROM user_sessions WHERE user_id = ?", (user["id"],))
+        conn.execute(
+            "INSERT INTO account_security_events (user_id, actor, event, details, created_at) VALUES (?, ?, ?, ?, ?)",
+            (
+                user["id"],
+                actor,
+                "hr_reviewer_granted" if active else "hr_reviewer_revoked",
+                _to_json({"email": normalized}),
+                utc_now(),
+            ),
+        )
+    return {
+        "id": user["id"],
+        "email": user["email"],
+        "role": "hr_reviewer" if active else "hr",
+    }
 
 
 # Verification runs

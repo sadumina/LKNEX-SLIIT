@@ -4,7 +4,10 @@ The HR Document Governance workspace is backed by SQLite and an isolated ChromaD
 
 ## Security boundary
 
-- Every `/api/documents` endpoint requires an authenticated `hr` account.
+- Vault, history, and upload endpoints require an authenticated `hr` or `hr_reviewer` account.
+- Comparison, claim, change-decision, activation, and rejection endpoints require `hr_reviewer`.
+- Reviewer assignment is explicit and server-side. The uploader cannot claim or decide their own version.
+- A proposed version must be claimed before decisions are accepted; the conditional assignment prevents concurrent reviewers from owning the same review.
 - Pending and rejected versions are stored in SQLite and on disk but are never indexed.
 - Activation requires every required detected change to be accepted.
 - Activation records the reviewer and audit event before the UI displays success.
@@ -30,6 +33,8 @@ Uploaded files are stored under `project/backend/data/governed_documents/`, whic
 |---|---|---|
 | `GET` | `/api/documents` | List governed documents and versions. |
 | `POST` | `/api/documents` | Upload and process an original or amendment. |
+| `GET` | `/api/documents/reviews` | List the pending reviewer queue (`hr_reviewer` only). |
+| `POST` | `/api/documents/versions/{version_id}/claim` | Atomically assign an unowned review to the current reviewer. |
 | `GET` | `/api/documents/{document_id}` | Read document metadata and history. |
 | `GET` | `/api/documents/{document_id}/versions` | Read immutable version history. |
 | `GET` | `/api/documents/{document_id}/comparison` | Read the latest proposed comparison and saved decisions. |
@@ -90,3 +95,14 @@ Before querying approved governed chunks from the chatbot:
 6. Invalidate or rebuild the runtime BM25 corpus after an activation.
 
 Do not merge the governed collection into retrieval without these checks.
+
+## Reviewer assignment
+
+Signup remains unchanged: an approved HR-domain account is initially created as `hr`. An administrator assigns the reviewer capability with the backend management command:
+
+```powershell
+cd project\backend
+.\venv\Scripts\python.exe scripts\assign_hr_reviewer.py reviewer@hr.com
+```
+
+Revoke it with `--revoke`. Either operation invalidates the account's existing sessions, so the user must sign in again and receive the new effective role. The assignment and revocation are written to the account security-event table.

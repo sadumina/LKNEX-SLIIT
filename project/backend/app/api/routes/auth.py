@@ -19,6 +19,7 @@ from app.schemas.auth import (
     LoginResponse,
     RegisteredUser,
     SignupCredentials,
+    role_allowed_for_email,
     role_for_email,
 )
 
@@ -115,7 +116,9 @@ def login(
         raise HTTPException(status_code=401, detail="Invalid email or password")
 
     user = connection.execute(
-        "SELECT id, email, account_role AS role, password_hash FROM users WHERE email = ?",
+        "SELECT u.id, u.email, u.password_hash, CASE WHEN u.account_role = 'hr' AND COALESCE(h.active, 0) = 1 "
+        "THEN 'hr_reviewer' ELSE u.account_role END AS role FROM users u "
+        "LEFT JOIN hr_reviewer_assignments h ON h.user_id = u.id WHERE u.email = ?",
         (credentials.email,),
     ).fetchone()
     # Do the same password derivation for unknown accounts.
@@ -123,7 +126,7 @@ def login(
     actual = _derive_password_hash(password, bytes.fromhex(salt_hex))
     if not secrets.compare_digest(actual, expected) or user is None:
         raise HTTPException(status_code=401, detail="Invalid email or password")
-    if user["role"] != role_for_email(user["email"]):
+    if not role_allowed_for_email(user["email"], user["role"]):
         raise HTTPException(status_code=403, detail="Account role must be approved for this email domain")
 
     token = secrets.token_urlsafe(32)
