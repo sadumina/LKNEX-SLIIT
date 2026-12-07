@@ -41,7 +41,9 @@ ADMIN = RegisteredUser(id=3, email="admin@admin.com", role="admin")
 USER = RegisteredUser(id=4, email="reader@example.com", role="user")
 
 
-def _pdf_bytes(text="SYNTHETIC policy permits 4 credits."):
+def _pdf_bytes(text="1. Synthetic Policy\nSYNTHETIC policy permits 4 credits."):
+    if not text.lstrip().startswith(tuple(f"{number}." for number in range(1, 10))):
+        text = f"1. Synthetic Policy\n{text}"
     document = fitz.open()
     page = document.new_page()
     page.insert_text((72, 72), text)
@@ -449,7 +451,7 @@ def test_pdf_upload_extraction_review_business_activation_and_evidence(vault):
         assert admin_upload.status_code == 201, admin_upload.text
 
 
-def test_partial_amendment_stays_pending_without_member1_comparator(vault):
+def test_partial_amendment_uses_reviewed_comparison_and_provenance(vault):
     service, _, _, _ = vault
     current = {"value": HR}
     app = _api(vault, current)
@@ -486,17 +488,31 @@ def test_partial_amendment_stays_pending_without_member1_comparator(vault):
             files={"file": ("amendment.txt", b"1. Policy changes.", "text/plain")},
         )
         assert amendment.status_code == 201, amendment.text
+        _approve_extraction(
+            client,
+            amendment.json()["version_id"],
+            {"Authorization": "Bearer synthetic"},
+        )
         comparison = client.get(
             f"/api/documents/{first['document_id']}/versions/{amendment.json()['version_id']}/comparison"
         )
-        assert comparison.json()["status"] == "COMPARISON_UNAVAILABLE"
-        rejected_approval = client.post(
+        assert comparison.status_code == 200
+        assert comparison.json()["status"] == "AMENDMENT_COMPARISON_READY"
+        assert [change["section_id"] for change in comparison.json()["changes"]] == ["1"]
+        approved_amendment = client.post(
             f"/api/documents/{first['document_id']}/versions/{amendment.json()['version_id']}/review",
-            json={"decision": "approve", "revision": amendment.json()["revision"]},
+            json={
+                "decision": "approve",
+                "revision": comparison.json()["revision"],
+                "section_decisions": [
+                    {"section_id": "1", "decision": "accepted"}
+                ],
+            },
         )
-        assert rejected_approval.status_code == 409
+        assert approved_amendment.status_code == 200, approved_amendment.text
+        assert approved_amendment.json()["business_status"] == "EFFECTIVE"
         assert client.get(
-            f"/api/documents/{first['document_id']}/versions/{first['version_id']}"
+            f"/api/documents/{first['document_id']}/versions/{amendment.json()['version_id']}"
         ).json()["business_status"] == "EFFECTIVE"
 
 
@@ -543,7 +559,13 @@ def test_future_full_replacement_requires_explicit_due_activation(vault):
         ).json()
         approved = client.post(
             f"/api/documents/{initial['document_id']}/versions/{candidate['version_id']}/review",
-            json={"decision": "approve", "revision": version["revision"]},
+            json={
+                "decision": "approve",
+                "revision": version["revision"],
+                "section_decisions": [
+                    {"section_id": "1", "decision": "accepted"}
+                ],
+            },
         )
         assert approved.json()["business_status"] == "APPROVED"
         activation = client.post(
@@ -759,7 +781,13 @@ def test_stale_amendment_cannot_replace_newer_effective_version(vault):
         ).json()
         activated = client.post(
             f"/api/documents/{initial['document_id']}/versions/{candidates[0]['version_id']}/review",
-            json={"decision": "approve", "revision": first_version["revision"]},
+            json={
+                "decision": "approve",
+                "revision": first_version["revision"],
+                "section_decisions": [
+                    {"section_id": "1", "decision": "accepted"}
+                ],
+            },
         )
         assert activated.status_code == 200
         assert activated.json()["business_status"] == "EFFECTIVE"
@@ -876,3 +904,220 @@ def test_source_fingerprint_mismatch_fails_closed_and_is_audited(vault):
            WHERE version_id = ? AND event_type = 'integrity_failure'""",
         (uploaded.version_id,),
     ).fetchone()[0] == 1
+
+
+def test_approved_amendment_retrieval_citations_and_rejection_are_end_to_end(
+    vault, monkeypatch
+):
+    _, connection, storage, database_path = vault
+    current = {"value": HR}
+    app = _api(vault, current)
+    provider = ManagedEvidenceProvider(lambda: db.connect(database_path), storage)
+
+    class EmptyRetriever:
+        docs = {}
+
+        def search_many(self, queries, _role):
+            return [[] for _ in queries]
+
+    class SupportedVerifier:
+        def __call__(self, _system, _user, _schema, **_kwargs):
+            from app.schemas.verification import FactVerificationDecision, Verdict
+
+            return FactVerificationDecision(
+                verdict=Verdict.SUPPORTED,
+                explanation="The active resolved section supports the claim.",
+            )
+
+    from app.agents.fact_verification import FactVerificationAgent
+    from app.api.routes.verify import router as verification_router
+    from app.orchestration.workflow import build_post_retrieval_graph
+    from app.schemas.verification import Claim
+    from app.services import verification_service
+
+    graph = build_post_retrieval_graph(
+        fact_agent=FactVerificationAgent(llm_client=SupportedVerifier())
+    )
+    monkeypatch.setattr(
+        verification_service, "build_post_retrieval_graph", lambda: graph
+    )
+    monkeypatch.setattr(
+        verification_service.claim_extraction,
+        "run",
+        lambda *_args, **_kwargs: {
+            "claims": [
+                Claim(
+                    claim_id="C-return",
+                    claim_text="The return period is 14 days.",
+                )
+            ]
+        },
+    )
+    monkeypatch.setattr(
+        verification_service.evidence_retrieval,
+        "get_retriever",
+        lambda: EmptyRetriever(),
+    )
+    app.state.managed_document_evidence_provider = provider
+    app.include_router(verification_router)
+
+    with TestClient(app) as client:
+        original = client.post(
+            "/api/documents",
+            data={"title": "Synthetic returns policy"},
+            files={
+                "file": (
+                    "returns.txt",
+                    (
+                        "1. Return period\n"
+                        "Customers may return items within 30 days.\n\n"
+                        "2. Receipt requirement\n"
+                        "A receipt is required for every return."
+                    ).encode(),
+                    "text/plain",
+                )
+            },
+        )
+        assert original.status_code == 201, original.text
+        original = original.json()
+        document_id, original_version_id = (
+            original["document_id"],
+            original["version_id"],
+        )
+
+        current["value"] = ADMIN
+        assert client.patch(
+            f"/api/documents/{document_id}/reviewers",
+            json=_grant_reviewer(client, current),
+        ).status_code == 200
+        assert provider.get_evidence(USER, document_id, original_version_id) == ([], [])
+        current["value"] = HR
+        _approve_extraction(client, original_version_id, {})
+        original_meta = client.get(
+            f"/api/documents/{document_id}/versions/{original_version_id}"
+        ).json()
+        approved_original = client.post(
+            f"/api/documents/{document_id}/versions/{original_version_id}/review",
+            json={"decision": "approve", "revision": original_meta["revision"]},
+        )
+        assert approved_original.status_code == 200, approved_original.text
+        assert approved_original.json()["business_status"] == "EFFECTIVE"
+
+        current["value"] = ADMIN
+        assert client.patch(
+            f"/api/documents/{document_id}/permissions",
+            json={"permissions": [{"principal_type": "user", "user_id": USER.id}]},
+        ).status_code == 200
+        current["value"] = HR
+
+        amendment = client.post(
+            f"/api/documents/{document_id}/versions",
+            data={
+                "base_version_id": original_version_id,
+                "amendment_type": "partial",
+            },
+            files={
+                "file": (
+                    "returns-amendment.txt",
+                    (
+                        "1. Return period\n"
+                        "Customers may return items within 14 days."
+                    ).encode(),
+                    "text/plain",
+                )
+            },
+        )
+        assert amendment.status_code == 201, amendment.text
+        amendment = amendment.json()
+        amendment_version_id = amendment["version_id"]
+        _approve_extraction(client, amendment_version_id, {})
+        comparison = client.get(
+            f"/api/documents/{document_id}/versions/{amendment_version_id}/comparison"
+        )
+        assert comparison.status_code == 200, comparison.text
+        changes = {
+            change["section_id"]: change for change in comparison.json()["changes"]
+        }
+        assert changes["1"]["change_type"] == "modified"
+        assert changes["2"]["change_type"] == "unchanged"
+        approved_amendment = client.post(
+            f"/api/documents/{document_id}/versions/{amendment_version_id}/review",
+            json={
+                "decision": "approve",
+                "revision": comparison.json()["revision"],
+                "section_decisions": [
+                    {"section_id": "1", "decision": "accepted"}
+                ],
+            },
+        )
+        assert approved_amendment.status_code == 200, approved_amendment.text
+        assert approved_amendment.json()["business_status"] == "EFFECTIVE"
+
+        active_chunks, warnings = provider.get_evidence(
+            HR, document_id, amendment_version_id
+        )
+        assert warnings == []
+        by_section = {chunk.section_id: chunk for chunk in active_chunks}
+        assert "14 days" in by_section["1"].text
+        assert "30 days" not in "\n".join(chunk.text for chunk in active_chunks)
+        assert "receipt" in by_section["2"].text.lower()
+        assert by_section["1"].source_references[0].source_version_id == amendment_version_id
+        assert by_section["2"].source_references[0].source_version_id == original_version_id
+        assert by_section["1"].page is None
+
+        current["value"] = USER
+        verified = client.post(
+            "/api/verify",
+            json={
+                "question": "What is the return period?",
+                "draft_answer": "The return period is 14 days.",
+            },
+        )
+        assert verified.status_code == 200, verified.text
+        citation = verified.json()["verification"]["claims"][0]["citations"][0]
+        assert citation["page"] is None
+        assert citation["source_references"][0]["source_version_id"] == amendment_version_id
+        assert "14 days" in citation["excerpt"]
+        saved = db.get_claim_results(connection, verified.json()["run_id"])[0]
+        assert saved["citations"][0]["source_references"][0]["source_version_id"] == amendment_version_id
+
+        current["value"] = HR
+        rejected_amendment = client.post(
+            f"/api/documents/{document_id}/versions",
+            data={
+                "base_version_id": amendment_version_id,
+                "amendment_type": "partial",
+            },
+            files={
+                "file": (
+                    "rejected-amendment.txt",
+                    (
+                        "1. Return period\n"
+                        "Customers may return items within 7 days."
+                    ).encode(),
+                    "text/plain",
+                )
+            },
+        )
+        assert rejected_amendment.status_code == 201, rejected_amendment.text
+        rejected_amendment = rejected_amendment.json()
+        _approve_extraction(client, rejected_amendment["version_id"], {})
+        pending = client.get(
+            f"/api/documents/{document_id}/versions/{rejected_amendment['version_id']}"
+        ).json()
+        rejected = client.post(
+            f"/api/documents/{document_id}/versions/{rejected_amendment['version_id']}/review",
+            json={
+                "decision": "reject",
+                "revision": pending["revision"],
+                "notes": "Synthetic reviewer rejected this amendment.",
+            },
+        )
+        assert rejected.status_code == 200
+        assert rejected.json()["business_status"] == "REJECTED"
+        still_active, warnings = provider.get_evidence(
+            HR, document_id, amendment_version_id
+        )
+        assert warnings == []
+        assert "14 days" in "\n".join(chunk.text for chunk in still_active)
+        assert "7 days" not in "\n".join(chunk.text for chunk in still_active)

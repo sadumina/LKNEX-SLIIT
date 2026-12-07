@@ -8,13 +8,31 @@ from datetime import date, datetime, timezone
 from typing import BinaryIO
 
 from app.database import db
-from app.document_extraction.models import ActiveVersion, ExtractionResult
+from app.document_extraction.models import ActiveVersion, ApprovedContent, ExtractionResult
 from app.document_extraction.service import ExtractionService, init_extraction_db
+from app.knowledge_base.extraction_adapter import approved_content_to_sections
+from app.schemas.document_versions import EffectiveSection
 from app.schemas.auth import RegisteredUser
-from app.schemas.verification import EvidenceChunk
+from app.schemas.verification import (
+    EvidenceChunk,
+    EvidenceExtractionProvenance,
+    RiskLevel,
+)
+from app.agents.security_assessment import SecurityAssessmentAgent
+from app.services.amendment_resolution import (
+    AmendmentAccessPolicy,
+    AmendmentActivationPolicy,
+    AmendmentResolutionService,
+    CurrentEffectiveDocument,
+    CurrentEffectiveDocumentProvider,
+    ExtractionServiceApprovedContentProvider,
+    GovernedVersionMetadata,
+)
 
+from . import repository
 from .models import (
     AuditEventResponse,
+    AmendmentChangeResponse,
     BusinessReviewRequest,
     ComparisonResponse,
     DocumentPermissionInput,
@@ -53,6 +71,72 @@ class VaultIntegrityError(Exception):
     pass
 
 
+class _VaultAmendmentAccessPolicy(AmendmentAccessPolicy):
+    def __init__(self, vault: "DocumentVaultService"):
+        self.vault = vault
+
+    def is_authorized(
+        self,
+        connection: sqlite3.Connection,
+        account: RegisteredUser,
+        document_id: str,
+        parent_version_id: str,
+        amendment_version_id: str,
+    ) -> bool:
+        self.vault._require_reviewer(
+            account, document_id, amendment_version_id, "can_approve_business"
+        )
+        return repository.VaultVersionAuthority().current_version_id(
+            connection, document_id
+        ) == parent_version_id
+
+
+class _VaultCurrentEffectiveDocumentProvider(CurrentEffectiveDocumentProvider):
+    def __init__(self, vault: "DocumentVaultService"):
+        self.vault = vault
+
+    def get_current_effective_document(
+        self,
+        connection: sqlite3.Connection,
+        document_id: str,
+        version_id: str,
+    ) -> CurrentEffectiveDocument | None:
+        if repository.VaultVersionAuthority().current_version_id(
+            connection, document_id
+        ) != version_id:
+            return None
+        sections = repository.load_effective_sections(connection, version_id)
+        if sections is None:
+            return None
+        return CurrentEffectiveDocument(
+            document_id=document_id, version_id=version_id, sections=sections
+        )
+
+
+class _VaultAmendmentActivationPolicy(AmendmentActivationPolicy):
+    def __init__(self, vault: "DocumentVaultService"):
+        self.vault = vault
+
+    def may_prepare_activation(
+        self,
+        connection: sqlite3.Connection,
+        account: RegisteredUser,
+        document_id: str,
+        parent_version_id: str,
+        amendment_version_id: str,
+        approved_sections: list[str],
+        deleted_sections: list[str],
+    ) -> bool:
+        self.vault._require_reviewer(
+            account, document_id, amendment_version_id, "can_approve_business"
+        )
+        row = self.vault._version_row(document_id, amendment_version_id)
+        self.vault._validate_base_is_current(row)
+        if row["base_version_id"] != parent_version_id:
+            return False
+        return True
+
+
 class DocumentVaultService:
     def __init__(
         self,
@@ -63,6 +147,13 @@ class DocumentVaultService:
         self.connection = connection
         self.storage = storage or DocumentStorage()
         self.connection_factory = connection_factory or db.connect
+        self.amendment_resolver = AmendmentResolutionService(
+            access_policy=_VaultAmendmentAccessPolicy(self),
+            current_document_provider=_VaultCurrentEffectiveDocumentProvider(self),
+            approved_content_provider=ExtractionServiceApprovedContentProvider(),
+            activation_policy=_VaultAmendmentActivationPolicy(self),
+            version_authority=repository.VaultVersionAuthority(),
+        )
 
     def _account_role(self, account: RegisteredUser) -> str:
         row = self.connection.execute(
@@ -572,11 +663,11 @@ class DocumentVaultService:
             return None
         if not self._has_document_read(account, document_id):
             return None
-        if row["amendment_type"] == "partial":
-            return None
         try:
             self.storage.verify(row["storage_key"], row["source_sha256"])
-        except (OSError, UnsafeStorage):
+            version_row = self._version_row(document_id, version_id)
+            self._validate_effective_sections(version_row)
+        except (OSError, UnsafeStorage, VaultConflict, VaultIntegrityError):
             return None
         return ActiveVersion(
             document_id=document_id,
@@ -591,13 +682,96 @@ class DocumentVaultService:
     ) -> tuple[list[EvidenceChunk], list[str]]:
         """Provide per-version managed evidence after authoritative access checks."""
         self._account_role(account)
-        init_extraction_db(self.connection)
-        return ExtractionService(self.connection).get_evidence(
-            version_id,
-            account,
-            lambda caller, doc_id, ver_id: self.active_version(caller, doc_id, ver_id)
-            if (doc_id, ver_id) == (document_id, version_id) else None,
-        )
+        activation = self.active_version(account, document_id, version_id)
+        if activation is None:
+            row = self.connection.execute(
+                """SELECT business_status FROM document_versions
+                   WHERE document_id = ? AND version_id = ?""",
+                (document_id, version_id),
+            ).fetchone()
+            if (
+                row is not None
+                and row["business_status"] == "EFFECTIVE"
+                and self._has_document_read(account, document_id)
+            ):
+                return [], ["effective_document_validation_failed"]
+            return [], []
+
+        row = self._version_row(document_id, version_id)
+        sections = self._validate_effective_sections(row)
+        chunks: list[EvidenceChunk] = []
+        for section in sections:
+            references = section.source_references
+            pages = {reference.source_page for reference in references}
+            page = (
+                next(iter(pages))
+                if len(pages) == 1 and None not in pages
+                else None
+            )
+            source_versions = {
+                reference.source_version_id for reference in references
+            }
+            extraction = None
+            if len(references) == 1:
+                reference = references[0]
+                extraction = EvidenceExtractionProvenance(
+                    source_sha256=reference.source_sha256,
+                    source_unit=reference.source_unit_index,
+                    worksheet=reference.worksheet,
+                    slide=reference.slide,
+                    row_start=reference.row_start,
+                    row_end=reference.row_end,
+                    method=reference.method or "unknown",
+                    quality=reference.quality or "UNKNOWN",
+                    ocr_confidence=reference.ocr_confidence,
+                    bbox=reference.bbox,
+                    coordinate_space=reference.coordinate_space,
+                    review_status=reference.review_status or "APPROVED",
+                    reviewed_at=reference.reviewed_at,
+                )
+            chunks.append(
+                EvidenceChunk(
+                    chunk_id=f"{version_id}:{section.section_id}",
+                    document_id=document_id,
+                    doc_title=activation.title,
+                    section_id=section.section_id,
+                    page=page,
+                    document_version=version_id,
+                    document_status="ACTIVE",
+                    effective_date=activation.effective_date,
+                    text=section.text,
+                    source_document_id=document_id,
+                    source_version=(
+                        next(iter(source_versions))
+                        if len(source_versions) == 1
+                        else None
+                    ),
+                    source_page=page,
+                    source_references=references,
+                    extraction=extraction,
+                )
+            )
+        scan_targets = [
+            chunk.model_copy(
+                update={
+                    "text": "\n".join(
+                        value
+                        for value in (
+                            chunk.document_id,
+                            chunk.doc_title,
+                            chunk.section_id,
+                            chunk.text,
+                        )
+                        if value
+                    )
+                }
+            )
+            for chunk in chunks
+        ]
+        assessment = SecurityAssessmentAgent().assess("", scan_targets)
+        if assessment.overall_risk != RiskLevel.LOW:
+            return [], ["document_security_review_required"]
+        return chunks, []
 
     def list_permissions(self, account: RegisteredUser, document_id: str) -> list[PermissionResponse]:
         self._require_roles(account, "admin")
@@ -722,18 +896,36 @@ class DocumentVaultService:
         return [self._version_response(row) for row in rows]
 
     def comparison(self, account: RegisteredUser, document_id: str, version_id: str) -> ComparisonResponse:
-        self._account_role(account)
         row = self._version_row(document_id, version_id)
-        if not self._can_view_version(account, row):
-            raise VaultNotFound
+        self._require_reviewer(
+            account, document_id, version_id, "can_approve_business"
+        )
         if row["amendment_type"] == "initial":
             return ComparisonResponse(
                 document_id=document_id, version_id=version_id, available=False,
                 status="INITIAL_VERSION_NO_COMPARISON_REQUIRED",
+                revision=row["revision"],
             )
+        review, _content, _deleted = self._amendment_review(row, account)
         return ComparisonResponse(
-            document_id=document_id, version_id=version_id, available=False,
-            status="COMPARISON_UNAVAILABLE", reason="member1_comparator_unavailable",
+            document_id=document_id,
+            version_id=version_id,
+            available=True,
+            status="AMENDMENT_COMPARISON_READY",
+            current_version_id=row["base_version_id"],
+            revision=row["revision"],
+            changes=[
+                AmendmentChangeResponse(
+                    section_id=change.section_id,
+                    change_type=change.change_type,
+                    original_text=change.original_text,
+                    proposed_text=change.proposed_text,
+                    original_source_references=change.original_source_references,
+                    proposed_source_references=change.proposed_source_references,
+                    required=change.required,
+                )
+                for change in review.changes
+            ],
         )
 
     def review_version(
@@ -770,9 +962,84 @@ class DocumentVaultService:
                 return self._version_response(self._version_row(document_id, version_id))
 
             self._validate_approval(row)
-            if row["amendment_type"] == "partial":
-                raise VaultConflict("comparison_unavailable")
             self._validate_base_is_current(row)
+            if row["amendment_type"] == "initial":
+                if request.section_decisions:
+                    raise VaultUnprocessable(
+                        "initial_versions_do_not_accept_section_decisions"
+                    )
+                content = ExtractionService(self.connection).get_approved_content(
+                    version_id
+                )
+                if content is None:
+                    raise VaultConflict("extraction_not_fully_approved")
+                try:
+                    sections = approved_content_to_sections(content)
+                except ValueError as exc:
+                    raise VaultConflict("approved_content_cannot_be_resolved") from exc
+                self._validate_effective_sections(row, sections)
+                repository.persist_effective_sections(
+                    self.connection, document_id, version_id, sections, db.utc_now()
+                )
+            else:
+                review, content, deleted = self._amendment_review(row, account)
+                decisions = {
+                    item.section_id: item.decision
+                    for item in request.section_decisions
+                }
+                try:
+                    resolution = self.amendment_resolver.resolve_approved(
+                        self.connection,
+                        account,
+                        original_metadata=repository.VaultVersionAuthority().get_version(
+                            self.connection, row["base_version_id"]
+                        ),
+                        amendment_metadata=repository.VaultVersionAuthority().get_version(
+                            self.connection, version_id
+                        ),
+                        expected_parent_version_id=row["base_version_id"],
+                        amendment_content=content,
+                        deleted_sections=deleted,
+                        decision_overrides=decisions,
+                    )
+                except PermissionError as exc:
+                    raise VaultForbidden("amendment_activation_not_authorized") from exc
+                except ValueError as exc:
+                    raise VaultConflict("amendment_resolution_validation_failed") from exc
+                sections = resolution.effective_sections
+                self._validate_effective_sections(row, sections)
+                decision_records = {
+                    item.section_id: (item.decision, item.comment)
+                    for item in request.section_decisions
+                }
+                repository.persist_amendment_review(
+                    self.connection,
+                    document_id,
+                    version_id,
+                    [
+                        change.model_dump(mode="json")
+                        for change in resolution.review.changes
+                    ],
+                    decision_records,
+                    account.id,
+                    db.utc_now(),
+                )
+                repository.persist_effective_sections(
+                    self.connection, document_id, version_id, sections, db.utc_now()
+                )
+                self._audit(
+                    self.connection,
+                    document_id,
+                    version_id,
+                    account.id,
+                    "amendment_resolved",
+                    {
+                        "parent_version_id": row["base_version_id"],
+                        "approved_sections": resolution.approved_sections,
+                        "rejected_sections": resolution.rejected_sections,
+                        "deleted_sections": sorted(deleted),
+                    },
+                )
             future_date = bool(
                 row["effective_date"]
                 and date.fromisoformat(row["effective_date"]) > datetime.now(timezone.utc).date()
@@ -826,6 +1093,90 @@ class DocumentVaultService:
         if row["base_version_id"] != current_id:
             raise VaultConflict("stale_base_version")
 
+    def _amendment_review(self, row: sqlite3.Row, account: RegisteredUser):
+        self._validate_approval(row)
+        self._validate_base_is_current(row)
+        base_version_id = row["base_version_id"]
+        if not base_version_id:
+            raise VaultConflict("amendment_parent_missing")
+        base_sections = repository.load_effective_sections(
+            self.connection, base_version_id
+        )
+        if base_sections is None:
+            raise VaultConflict("effective_parent_content_unavailable")
+        content = ExtractionService(self.connection).get_approved_content(
+            row["version_id"]
+        )
+        if content is None:
+            raise VaultConflict("extraction_not_fully_approved")
+        try:
+            proposed_sections = approved_content_to_sections(content)
+        except ValueError as exc:
+            raise VaultConflict("approved_content_cannot_be_resolved") from exc
+        deleted = (
+            {section.section_id for section in base_sections}
+            - {section.section_id for section in proposed_sections}
+            if row["amendment_type"] == "full_replacement"
+            else set()
+        )
+        authority = repository.VaultVersionAuthority()
+        original_metadata = authority.get_version(self.connection, base_version_id)
+        amendment_metadata = authority.get_version(
+            self.connection, row["version_id"]
+        )
+        if original_metadata is None or amendment_metadata is None:
+            raise VaultConflict("version_metadata_unavailable")
+        try:
+            review = self.amendment_resolver.build_review(
+                self.connection,
+                account,
+                original_metadata=original_metadata,
+                amendment_metadata=amendment_metadata,
+                expected_parent_version_id=base_version_id,
+                amendment_content=content,
+                deleted_sections=deleted,
+            )
+        except PermissionError as exc:
+            raise VaultForbidden("amendment_access_denied") from exc
+        except ValueError as exc:
+            raise VaultConflict("amendment_resolution_validation_failed") from exc
+        return review, content, deleted
+
+    def _validate_effective_sections(
+        self, row: sqlite3.Row, sections: list[EffectiveSection] | None = None
+    ) -> list[EffectiveSection]:
+        sections = sections or repository.load_effective_sections(
+            self.connection, row["version_id"]
+        )
+        if not sections:
+            raise VaultConflict("effective_content_unavailable")
+        references = [
+            reference for section in sections for reference in section.source_references
+        ]
+        try:
+            repository.validate_source_lineage(
+                self.connection, row["document_id"], row["version_id"], references
+            )
+        except ValueError as exc:
+            raise VaultIntegrityError("effective_source_lineage_invalid") from exc
+        for source_version_id in {
+            reference.source_version_id for reference in references
+        }:
+            source_row = self.connection.execute(
+                """SELECT storage_key, source_sha256 FROM document_versions
+                   WHERE document_id = ? AND version_id = ?""",
+                (row["document_id"], source_version_id),
+            ).fetchone()
+            if source_row is None:
+                raise VaultIntegrityError("effective_source_version_missing")
+            try:
+                self.storage.verify(
+                    source_row["storage_key"], source_row["source_sha256"]
+                )
+            except (OSError, UnsafeStorage) as exc:
+                raise VaultIntegrityError("effective_source_fingerprint_invalid") from exc
+        return sections
+
     def _activate_in_transaction(self, row: sqlite3.Row, actor_user_id: int) -> None:
         try:
             if row["effective_date"] and date.fromisoformat(row["effective_date"]) > datetime.now(timezone.utc).date():
@@ -834,6 +1185,7 @@ class DocumentVaultService:
             raise VaultConflict("invalid_effective_date") from None
         self._validate_approval(row)
         self._validate_base_is_current(row)
+        self._validate_effective_sections(row)
         old = self.connection.execute(
             """SELECT version_id FROM document_versions
                WHERE document_id = ? AND business_status = 'EFFECTIVE'""",

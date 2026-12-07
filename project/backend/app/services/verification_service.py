@@ -8,6 +8,10 @@ import time
 from app.agents import claim_extraction, evidence_retrieval
 from app.core.llm_client import get_call_log
 from app.database import db
+from app.document_vault.adapters import (
+    ManagedEvidenceProvider,
+    ManagedEvidenceUnavailable,
+)
 from app.orchestration.state import initial_state
 from app.orchestration.workflow import build_post_retrieval_graph
 from app.schemas.api import (
@@ -19,6 +23,7 @@ from app.schemas.api import (
 )
 from app.schemas.decision import FinalAction
 from app.schemas.verification import Claim, EvidenceChunk, Verdict
+from app.schemas.auth import RegisteredUser
 
 
 _DB_VERDICT = {
@@ -31,9 +36,15 @@ _DB_VERDICT = {
 class VerificationService:
     """Run the post-retrieval graph and persist its auditable result."""
 
-    def __init__(self, connection: sqlite3.Connection, graph=None):
+    def __init__(
+        self,
+        connection: sqlite3.Connection,
+        graph=None,
+        managed_evidence_provider: ManagedEvidenceProvider | None = None,
+    ):
         self.connection = connection
         self.graph = graph or build_post_retrieval_graph()
+        self.managed_evidence_provider = managed_evidence_provider
         db.init_db(connection)
 
     def verify_complete(
@@ -47,6 +58,7 @@ class VerificationService:
         retriever=None,
         run_id: str | None = None,
         user_id: int | None = None,
+        account: RegisteredUser | None = None,
     ) -> WorkflowResultResponse:
         """Run extraction, retrieval, verification, security, and policy routing."""
         extraction = claim_extraction.run(
@@ -65,6 +77,24 @@ class VerificationService:
                 {"claims": claims, "user": {"role": user_role}},
                 retriever=active_retriever,
             )["evidence"]
+            if account is not None:
+                provider = (
+                    self.managed_evidence_provider or ManagedEvidenceProvider()
+                )
+                try:
+                    managed = provider.search_many(
+                        account, [claim.claim_text for claim in claims]
+                    )
+                except ManagedEvidenceUnavailable as error:
+                    if run_id:
+                        db.fail_run(self.connection, run_id, str(error))
+                    raise
+                for claim, chunks in zip(claims, managed):
+                    combined = retrieved.setdefault(claim.claim_id, [])
+                    known = {chunk.chunk_id for chunk in combined}
+                    combined.extend(
+                        chunk for chunk in chunks if chunk.chunk_id not in known
+                    )
         else:
             retrieved = {claim.claim_id: [] for claim in claims}
             if run_id:
@@ -187,6 +217,13 @@ class VerificationService:
                             "section_id": source.section_id,
                             "page": source.page,
                             "document_version": source.document_version,
+                            "source_document_id": getattr(source, "source_document_id", None),
+                            "source_version": getattr(source, "source_version", None),
+                            "source_page": getattr(source, "source_page", None),
+                            "source_references": [
+                                reference.model_dump(mode="json")
+                                for reference in source.source_references
+                            ],
                             "document_status": source.document_status,
                             "effective_date": source.effective_date,
                             "excerpt": source.text,
@@ -291,6 +328,10 @@ class VerificationService:
                     section_id=source.section_id,
                     page=source.page,
                     document_version=source.document_version,
+                    source_document_id=getattr(source, "source_document_id", None),
+                    source_version=getattr(source, "source_version", None),
+                    source_page=getattr(source, "source_page", None),
+                    source_references=source.source_references,
                     document_title=source.doc_title,
                     document_status=source.document_status,
                     effective_date=source.effective_date,

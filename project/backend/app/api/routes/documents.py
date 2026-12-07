@@ -1,5 +1,70 @@
 
 
+"""Authenticated document-vault API routes."""
+
+import sqlite3
+from datetime import date
+from typing import Annotated, Literal
+from urllib.parse import quote
+
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Path as PathParam
+from fastapi import Query, Request, Response, UploadFile
+
+from app.api.dependencies import require_account
+from app.database import db
+from app.document_vault.models import (
+    ActivationRequest,
+    AuditEventResponse,
+    BusinessReviewRequest,
+    ComparisonResponse,
+    DocumentListResponse,
+    DocumentPermissionInput,
+    DocumentResponse,
+    PermissionResponse,
+    PermissionUpdateRequest,
+    ReviewQueueResponse,
+    ReviewerGrantInput,
+    ReviewerResponse,
+    ReviewerUpdateRequest,
+    UploadResponse,
+    VersionResponse,
+)
+from app.document_vault.service import (
+    DocumentVaultService,
+    VaultConflict,
+    VaultForbidden,
+    VaultIntegrityError,
+    VaultNotFound,
+    VaultUnprocessable,
+)
+from app.document_vault.storage import (
+    EmptyUpload,
+    UnsafeStorage,
+    UnsupportedUpload,
+    UploadTooLarge,
+)
+from app.schemas.auth import RegisteredUser
+
+router = APIRouter(prefix="/api/documents", tags=["document-vault"])
+
+
+def _get_service(
+    request: Request,
+    connection: sqlite3.Connection = Depends(db.get_db),
+) -> DocumentVaultService:
+    return DocumentVaultService(
+        connection,
+        getattr(request.app.state, "document_storage", None),
+        getattr(request.app.state, "document_connection_factory", db.connect),
+    )
+
+
+Service = Annotated[DocumentVaultService, Depends(_get_service)]
+Account = Annotated[RegisteredUser, Depends(require_account)]
+DocumentId = Annotated[str, PathParam(min_length=1, max_length=200)]
+VersionId = Annotated[str, PathParam(min_length=1, max_length=200)]
+
+
 def _execute(operation, *args, **kwargs):
     try:
         return operation(*args, **kwargs)
@@ -119,6 +184,13 @@ def list_versions(service: Service, account: Account, document_id: DocumentId):
     return _execute(service.list_versions, account, document_id)
 
 
+@router.get("/{document_id}/versions/{version_id}", response_model=VersionResponse)
+def get_version(
+    service: Service, account: Account, document_id: DocumentId, version_id: VersionId
+):
+    return _execute(service.get_version, account, document_id, version_id)
+
+
 @router.get("/{document_id}/versions/{version_id}/comparison", response_model=ComparisonResponse)
 def compare_version(
     service: Service, account: Account, document_id: DocumentId, version_id: VersionId
@@ -158,3 +230,21 @@ def retry_extraction(
 
 
 @router.get("/{document_id}/versions/{version_id}/download")
+def download_original(
+    service: Service,
+    account: Account,
+    document_id: DocumentId,
+    version_id: VersionId,
+) -> Response:
+    content, filename, media_type = _execute(
+        service.read_original, account, document_id, version_id
+    )
+    return Response(
+        content,
+        media_type=media_type,
+        headers={
+            "Content-Disposition": f'attachment; filename="{quote(filename)}"',
+            "Cache-Control": "private, no-store",
+            "X-Content-Type-Options": "nosniff",
+        },
+    )

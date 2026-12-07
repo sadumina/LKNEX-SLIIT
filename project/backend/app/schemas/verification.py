@@ -4,6 +4,8 @@ from enum import Enum
 from typing import List, Optional
 from pydantic import AliasChoices, BaseModel, ConfigDict, Field, model_validator
 
+from app.schemas.document_versions import SourceReference
+
 
 class UserContext(BaseModel):
     """Authenticated user information passed through the verification pipeline."""
@@ -109,6 +111,7 @@ class EvidenceChunk(BaseModel):
 
     model_config = ConfigDict(populate_by_name=True)
 
+    source_references: List[SourceReference] = Field(default_factory=list)
     chunk_id: str = Field(..., description="Unique identifier for the evidence chunk")
     text: str = Field(..., description="The evidence text")
     document_id: str = Field(
@@ -122,7 +125,10 @@ class EvidenceChunk(BaseModel):
         validation_alias=AliasChoices("section_id", "section"),
         description="Source section ID (e.g., HR_POL_001-S02)",
     )
-    page: int = Field(..., description="Page number in the source document")
+    page: Optional[int] = Field(
+        default=None,
+        description="Physical page number when the source has page-based locations",
+    )
     document_version: str = Field(
         ...,
         validation_alias=AliasChoices("document_version", "version"),
@@ -134,6 +140,9 @@ class EvidenceChunk(BaseModel):
         description="ACTIVE or SUPERSEDED",
     )
     effective_date: Optional[str] = Field(default=None, description="Effective date of the document")
+    source_document_id: Optional[str] = None
+    source_version: Optional[str] = None
+    source_page: Optional[int] = None
     policy_topic: str = Field(default="unknown", description="Policy topic category")
     extraction: EvidenceExtractionProvenance | None = None
     relevance_score: Optional[float] = Field(

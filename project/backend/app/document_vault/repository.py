@@ -1,9 +1,11 @@
 """Additive SQLite schema for document ownership and business lifecycle."""
 
 import sqlite3
+import json
 from typing import get_args
 
 from app.schemas.auth import UserRole
+from app.schemas.document_versions import EffectiveSection, SourceReference
 
 _ROLES = ", ".join(f"'{role}'" for role in get_args(UserRole))
 _SCHEMA = f"""
@@ -118,6 +120,42 @@ CREATE TABLE IF NOT EXISTS document_audit_events (
     metadata TEXT NOT NULL,
     created_at TEXT NOT NULL
 );
+
+CREATE TABLE IF NOT EXISTS document_effective_sections (
+    version_id TEXT NOT NULL REFERENCES document_versions(version_id) ON DELETE RESTRICT,
+    document_id TEXT NOT NULL REFERENCES documents(document_id) ON DELETE RESTRICT,
+    section_id TEXT NOT NULL,
+    text TEXT NOT NULL,
+    source_references TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    PRIMARY KEY (version_id, section_id),
+    FOREIGN KEY (version_id, document_id)
+        REFERENCES document_versions(version_id, document_id) ON DELETE RESTRICT
+);
+
+CREATE TABLE IF NOT EXISTS document_amendment_reviews (
+    version_id TEXT NOT NULL REFERENCES document_versions(version_id) ON DELETE RESTRICT,
+    document_id TEXT NOT NULL REFERENCES documents(document_id) ON DELETE RESTRICT,
+    section_id TEXT NOT NULL,
+    change_type TEXT NOT NULL CHECK (
+        change_type IN ('added', 'modified', 'unchanged', 'deleted')
+    ),
+    original_text TEXT,
+    proposed_text TEXT,
+    original_source_references TEXT NOT NULL,
+    proposed_source_references TEXT NOT NULL,
+    decision TEXT CHECK (decision IN ('accepted', 'rejected') OR decision IS NULL),
+    comment TEXT,
+    reviewer_user_id INTEGER REFERENCES users(id) ON DELETE RESTRICT,
+    reviewed_at TEXT,
+    PRIMARY KEY (version_id, section_id),
+    FOREIGN KEY (version_id, document_id)
+        REFERENCES document_versions(version_id, document_id) ON DELETE RESTRICT,
+    CHECK (
+        (decision IS NULL AND reviewer_user_id IS NULL AND reviewed_at IS NULL)
+        OR (decision IS NOT NULL AND reviewer_user_id IS NOT NULL AND reviewed_at IS NOT NULL)
+    )
+);
 CREATE INDEX IF NOT EXISTS idx_document_audit_document
     ON document_audit_events(document_id, event_id);
 CREATE INDEX IF NOT EXISTS idx_document_audit_version
@@ -128,3 +166,191 @@ CREATE INDEX IF NOT EXISTS idx_document_audit_version
 def init_document_vault_db(connection: sqlite3.Connection) -> None:
     """Create vault tables and indexes without altering existing data."""
     connection.executescript(_SCHEMA)
+
+
+class VaultVersionAuthority:
+    """Expose the vault's immutable version rows to amendment resolution."""
+
+    _STATUS = {
+        "EFFECTIVE": "effective",
+        "PENDING_REVIEW": "proposed",
+        "APPROVED": "proposed",
+        "SUPERSEDED": "superseded",
+        "REJECTED": "rejected",
+        "FAILED": "rejected",
+        "STORAGE_PENDING": "proposed",
+    }
+
+    def get_version(
+        self, connection: sqlite3.Connection, version_id: str
+    ) -> dict[str, object] | None:
+        row = connection.execute(
+            "SELECT * FROM document_versions WHERE version_id = ?", (version_id,)
+        ).fetchone()
+        if row is None:
+            return None
+        return {
+            "document_id": row["document_id"],
+            "version_id": row["version_id"],
+            "parent_version_id": row["base_version_id"],
+            "version_number": str(row["version_number"]),
+            "upload_kind": (
+                "original" if row["amendment_type"] == "initial" else "amendment"
+            ),
+            "status": self._STATUS[row["business_status"]],
+            "sha256": row["source_sha256"],
+            "effective_date": row["effective_date"],
+        }
+
+    @staticmethod
+    def current_version_id(
+        connection: sqlite3.Connection, document_id: str
+    ) -> str | None:
+        row = connection.execute(
+            """SELECT version_id FROM document_versions
+               WHERE document_id = ? AND business_status = 'EFFECTIVE'""",
+            (document_id,),
+        ).fetchone()
+        return row["version_id"] if row is not None else None
+
+
+def load_effective_sections(
+    connection: sqlite3.Connection, version_id: str
+) -> list[EffectiveSection] | None:
+    rows = connection.execute(
+        """SELECT section_id, text, source_references
+           FROM document_effective_sections WHERE version_id = ? ORDER BY rowid""",
+        (version_id,),
+    ).fetchall()
+    if not rows:
+        return None
+    return [
+        EffectiveSection(
+            section_id=row["section_id"],
+            text=row["text"],
+            source_references=json.loads(row["source_references"]),
+        )
+        for row in rows
+    ]
+
+
+def persist_effective_sections(
+    connection: sqlite3.Connection,
+    document_id: str,
+    version_id: str,
+    sections: list[EffectiveSection],
+    created_at: str,
+) -> None:
+    """Persist a resolved artifact once, within the caller's activation transaction."""
+    if not sections:
+        raise ValueError("An effective document must contain at least one section")
+    section_ids = [section.section_id for section in sections]
+    if len(section_ids) != len(set(section_ids)):
+        raise ValueError("Effective section IDs must be unique")
+    existing = load_effective_sections(connection, version_id)
+    if existing is not None:
+        if existing != sections:
+            raise ValueError("Effective section artifact is immutable")
+        return
+    connection.executemany(
+        """INSERT INTO document_effective_sections
+           (version_id, document_id, section_id, text, source_references, created_at)
+           VALUES (?, ?, ?, ?, ?, ?)""",
+        [
+            (
+                version_id,
+                document_id,
+                section.section_id,
+                section.text,
+                json.dumps(
+                    [reference.model_dump(mode="json") for reference in section.source_references],
+                    ensure_ascii=False,
+                    separators=(",", ":"),
+                ),
+                created_at,
+            )
+            for section in sections
+        ],
+    )
+
+
+def persist_amendment_review(
+    connection: sqlite3.Connection,
+    document_id: str,
+    version_id: str,
+    changes: list[dict[str, object]],
+    decisions: dict[str, tuple[str, str | None]],
+    reviewer_user_id: int,
+    reviewed_at: str,
+) -> None:
+    """Store the exact reviewed comparison and explicit decisions immutably."""
+    expected = {
+        str(change["section_id"])
+        for change in changes
+        if bool(change["required"])
+    }
+    if set(decisions) != expected:
+        raise ValueError("Every proposed change must have one explicit decision")
+    if connection.execute(
+        "SELECT 1 FROM document_amendment_reviews WHERE version_id = ? LIMIT 1",
+        (version_id,),
+    ).fetchone():
+        raise ValueError("Amendment review snapshot already exists")
+
+    values = []
+    for change in changes:
+        section_id = str(change["section_id"])
+        decision_comment = decisions.get(section_id)
+        values.append(
+            (
+                version_id,
+                document_id,
+                section_id,
+                str(change["change_type"]),
+                change.get("original_text"),
+                change.get("proposed_text"),
+                json.dumps(change.get("original_source_references", []), separators=(",", ":")),
+                json.dumps(change.get("proposed_source_references", []), separators=(",", ":")),
+                decision_comment[0] if decision_comment else None,
+                decision_comment[1] if decision_comment else None,
+                reviewer_user_id if decision_comment else None,
+                reviewed_at if decision_comment else None,
+            )
+        )
+    connection.executemany(
+        """INSERT INTO document_amendment_reviews
+           (version_id, document_id, section_id, change_type, original_text,
+            proposed_text, original_source_references, proposed_source_references,
+            decision, comment, reviewer_user_id, reviewed_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+        values,
+    )
+
+
+def validate_source_lineage(
+    connection: sqlite3.Connection,
+    document_id: str,
+    effective_version_id: str,
+    source_references: list[SourceReference],
+) -> None:
+    """Require each citation to identify an immutable ancestor in this document."""
+    lineage: dict[str, str] = {}
+    version_id: str | None = effective_version_id
+    while version_id is not None:
+        if version_id in lineage:
+            raise ValueError("Document version lineage contains a cycle")
+        row = connection.execute(
+            """SELECT document_id, version_id, base_version_id, source_sha256
+               FROM document_versions WHERE version_id = ?""",
+            (version_id,),
+        ).fetchone()
+        if row is None or row["document_id"] != document_id:
+            raise ValueError("Document version lineage is incomplete")
+        lineage[version_id] = row["source_sha256"]
+        version_id = row["base_version_id"]
+
+    for source in source_references:
+        if source.source_document_id != document_id:
+            raise ValueError("Section source belongs to a different document")
+        if lineage.get(source.source_version_id) != source.source_sha256:
+            raise ValueError("Section source is outside the amendment lineage")

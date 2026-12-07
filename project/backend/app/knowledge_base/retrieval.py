@@ -164,6 +164,10 @@ class HybridRetriever:
                     status=chunk.status,
                     effective_date=chunk.effective_date,
                     text=chunk.text,
+                    source_document_id=chunk.source_document_id,
+                    source_version=chunk.source_version,
+                    source_page=chunk.source_page,
+                    source_references=chunk.source_references,
                     score=round(score, 6),
                 )
             )
@@ -229,7 +233,7 @@ def load_retriever(
 
 
 @lru_cache(maxsize=1)
-def get_retriever() -> HybridRetriever:
+def _get_base_retriever() -> HybridRetriever:
     """Shared retriever for the running application. Builds the index on first use if needed."""
     chunks_ready = CHUNKS_PATH.exists()
     store_count = VectorStore(CHROMA_PATH).count()
@@ -241,3 +245,41 @@ def get_retriever() -> HybridRetriever:
         logger.info("Index missing or out of date. Building it now.")
         build_index()
     return load_retriever()
+
+
+# Active effective document retrieval snapshot
+_active_retriever: HybridRetriever | None = None
+
+
+def activate_retriever(retriever: HybridRetriever) -> None:
+    """Activate a successfully built retrieval snapshot."""
+    global _active_retriever
+    _active_retriever = retriever
+
+
+def get_retriever() -> HybridRetriever:
+    """Return the active effective snapshot or the base index."""
+    global _active_retriever
+
+    if _active_retriever is not None:
+        return _active_retriever
+
+    from app.knowledge_base.snapshot_storage import (
+        load_active_snapshot,
+    )
+
+    persisted = load_active_snapshot()
+
+    if persisted is not None:
+        _active_retriever = persisted
+        return persisted
+
+    return _get_base_retriever()
+
+
+def clear_retriever_cache() -> None:
+    """Clear the cached base index."""
+    _get_base_retriever.cache_clear()
+
+
+get_retriever.cache_clear = clear_retriever_cache

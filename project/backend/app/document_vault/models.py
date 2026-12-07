@@ -6,6 +6,7 @@ from typing import Literal
 from pydantic import BaseModel, Field, model_validator
 
 from app.schemas.auth import UserRole
+from app.schemas.document_versions import SourceReference
 
 AmendmentType = Literal["initial", "partial", "full_replacement"]
 BusinessStatus = Literal[
@@ -13,6 +14,13 @@ BusinessStatus = Literal[
     "REJECTED", "SUPERSEDED", "FAILED",
 ]
 BusinessDecision = Literal["approve", "reject"]
+SectionDecisionValue = Literal["accepted", "rejected"]
+
+
+class AmendmentSectionDecision(BaseModel):
+    section_id: str = Field(min_length=1, max_length=200)
+    decision: SectionDecisionValue
+    comment: str | None = Field(default=None, max_length=4000)
 
 
 class DocumentPermissionInput(BaseModel):
@@ -55,11 +63,17 @@ class BusinessReviewRequest(BaseModel):
     decision: BusinessDecision
     revision: int = Field(ge=1)
     notes: str | None = Field(default=None, max_length=4000)
+    section_decisions: list[AmendmentSectionDecision] = Field(default_factory=list, max_length=500)
 
     @model_validator(mode="after")
-    def require_rejection_note(self):
+    def validate_review(self):
         if self.decision == "reject" and not (self.notes or "").strip():
             raise ValueError("notes are required when rejecting a version")
+        section_ids = [item.section_id for item in self.section_decisions]
+        if len(section_ids) != len(set(section_ids)):
+            raise ValueError("section decisions must be unique")
+        if self.decision == "reject" and self.section_decisions:
+            raise ValueError("rejected versions cannot include section decisions")
         return self
 
 
@@ -128,15 +142,29 @@ class ReviewQueueResponse(BaseModel):
     items: list[VersionResponse]
 
 
+class AmendmentChangeResponse(BaseModel):
+    section_id: str
+    change_type: Literal["added", "modified", "unchanged", "deleted"]
+    original_text: str | None = None
+    proposed_text: str | None = None
+    original_source_references: list[SourceReference] = Field(default_factory=list)
+    proposed_source_references: list[SourceReference] = Field(default_factory=list)
+    required: bool
+
+
 class ComparisonResponse(BaseModel):
     document_id: str
     version_id: str
     available: bool
     status: Literal[
         "INITIAL_VERSION_NO_COMPARISON_REQUIRED",
+        "AMENDMENT_COMPARISON_READY",
         "COMPARISON_UNAVAILABLE",
     ]
     reason: str | None = None
+    current_version_id: str | None = None
+    revision: int | None = None
+    changes: list[AmendmentChangeResponse] = Field(default_factory=list)
 
 
 class AuditEventResponse(BaseModel):

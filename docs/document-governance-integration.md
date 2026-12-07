@@ -53,6 +53,36 @@ The upload endpoint currently accepts base64 file content in JSON to avoid addin
 
 Partial amendments never classify omitted content as removed. Full versions may produce removed-section changes.
 
+## Gap 1 amendment-resolution bridge
+
+`app.services.amendment_resolution.AmendmentResolutionService` builds a typed
+section comparison and resolves only changes whose existing
+`governed_document_changes` rows exactly match that comparison and have an
+explicit accepted or rejected decision. Rejected changes preserve their prior
+content and provenance. Deletions must be explicitly supplied and persisted as
+`removed` changes; omission from a partial amendment is not a deletion.
+
+The bridge re-reads both version records from SQLite, verifies the expected
+current parent, fingerprints, document identity and finalized extraction, and
+rejects stale or ambiguous change mappings. It returns `EffectiveSection`
+values only. It does not publish to Chroma, update active retrieval state, or
+activate a version.
+
+Member 3 must connect these fail-closed interfaces before using the bridge:
+
+- `AmendmentAccessPolicy.is_authorized(connection, account, document_id, parent_version_id, amendment_version_id) -> bool`
+- `CurrentEffectiveDocumentProvider.get_current_effective_document(connection, document_id, version_id) -> CurrentEffectiveDocument | None`. Return the authoritative active section set, including historical source references.
+- `AmendmentActivationPolicy.may_prepare_activation(connection, account, document_id, parent_version_id, amendment_version_id, approved_sections, deleted_sections) -> bool`
+- `ApprovedContentProvider.get_approved_content(connection, version_id) -> ApprovedContent | None`. The default adapter uses `ExtractionService.get_approved_content`, which returns only finalized extraction review output.
+
+The access, current-state and activation interfaces deny or return unavailable
+by default. The activation policy is only a gate; it does not perform
+publication or activation. A caller must persist the returned comparison through the existing
+governed-change repository before reviewers can decide it. After resolution,
+Member 3 must still provide authoritative `DocumentMeta` permissions and call
+`publish_effective_document` only within the vault's separately authorized,
+atomic activation workflow. No public endpoint or vault storage is added here.
+
 ## Next retrieval task
 
 Before querying approved governed chunks from the chatbot:

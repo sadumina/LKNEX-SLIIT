@@ -1,9 +1,10 @@
 # Secure document vault — backend integration handover
 
-This note describes the implemented Member 3 backend. It does not claim that
-the full document-to-verification workflow is integrated: Member 1's comparator
-is unavailable, and `/api/verify` still retrieves only from the curated static
-knowledge base.
+This note describes the integrated document-vault workflow. Finalized,
+approved extraction content is compared with the current effective version;
+business review resolves explicit section decisions; and approved effective
+sections are served to verification with their source provenance. The vault
+remains the authority for access, version state, and activation.
 
 ## Setup and operations
 
@@ -95,8 +96,10 @@ the explicit activation endpoint succeeds after the date. `REJECTED` never
 replaces the previous effective version. Approval and activation use a
 transaction, revision checks, an effective-version uniqueness constraint, and
 an audit event. Full replacements must still be based on the current effective
-version. Partial amendments remain unapprovable while the comparator is
-unavailable.
+version. Partial amendments preserve unchanged sections and their original
+source references. Changed sections require explicit reviewer decisions;
+rejected versions do not replace active evidence, and approved deletions are
+excluded from the effective document.
 
 Member 2's extraction lifecycle is returned separately:
 `UPLOADED`, `EXTRACTING`, `PENDING_EXTRACTION_REVIEW`,
@@ -214,8 +217,8 @@ an object wrapper). A visible version resembles:
 | `PATCH /api/documents/{document_id}/permissions` | Admin only. Replaces the complete permission set: `{"permissions":[{"principal_type":"role","role":"user"},{"principal_type":"user","user_id":42}]}`. | `200 PermissionResponse[]`; refresh document/list access after update. |
 | `GET /api/documents/{document_id}/reviewers` | Admin only. | `200 ReviewerResponse[]`. |
 | `PATCH /api/documents/{document_id}/reviewers` | Admin only. Replaces all assignments. Example: `{"reviewers":[{"user_id":17,"version_id":null,"can_review_extraction":true,"can_approve_business":true}]}`. `version_id:null` is document-wide; otherwise the version must belong to the document. | `200 ReviewerResponse[]`; refresh queue and review screen after update or revocation. |
-| `GET /api/documents/{document_id}/versions/{version_id}/comparison` | Caller must be able to view that version. | `200 ComparisonResponse`. Initial versions return `INITIAL_VERSION_NO_COMPARISON_REQUIRED`; amendments return unavailable until Member 1 is integrated. |
-| `POST /api/documents/{document_id}/versions/{version_id}/review` | Assigned HR/Admin with business-review capability. JSON below; `revision` must be current. | `200 VersionResponse`; due approvals activate atomically, future approvals stay `APPROVED`; rejection returns `REJECTED`. |
+| `GET /api/documents/{document_id}/versions/{version_id}/comparison` | Caller must be able to view that version. | `200 ComparisonResponse`. Initial versions return `INITIAL_VERSION_NO_COMPARISON_REQUIRED`; finalized amendments return provenance-bearing section changes. |
+| `POST /api/documents/{document_id}/versions/{version_id}/review` | Assigned HR/Admin with business-review capability. JSON below; `revision` must be current. Amendment approvals include explicit `section_decisions`. | `200 VersionResponse`; due approvals activate atomically, future approvals stay `APPROVED`; rejection returns `REJECTED`. |
 | `POST /api/documents/{document_id}/versions/{version_id}/activate` | Assigned HR/Admin business reviewer. JSON `{"revision":n}`. | `200 VersionResponse` when approved, current-base, and due. |
 | `POST /api/documents/{document_id}/versions/{version_id}/retry-extraction` | Assigned HR reviewer; only a pending version with failed/expired extraction. | `200 UploadResponse`. |
 | `GET /api/documents/{document_id}/audit?limit=200` | Owner, applicable reviewer, or explicit reader. Ordinary readers see effective-version events only. `limit` 1–500. | `200 AuditEventResponse[]`. |
@@ -410,28 +413,37 @@ coverage warnings, `extraction_not_approved`,
 `document_security_review_required`. Coverage warnings and non-low security
 assessment withhold evidence.
 
-Today, `VerificationService.verify_complete()` invokes
-`evidence_retrieval.run()` with claims and role only, then passes its static
-corpus chunks into `verify_prepared()`. `/api/verify` does not pass
-`account.id` or the `RegisteredUser` to the service. Thus the provider is
-available at `app.state`, but uploaded documents do **not** influence live
-verification.
-
-Integration requires server-side wiring in `app/api/routes/verify.py` and
-`app/services/verification_service.py`: pass the authenticated account into
-the service, select exact effective document/version candidates (Member 1's
-resolved-policy layer must define this selection), call the provider for each,
-and merge authorized chunks with static retrieval results before
-`verify_prepared()` and evidence deduplication. Keep the existing static
-retriever's role filter. Do not search raw vault storage or add uploads to its
-manifest/Chroma index. Carry provider warnings into fail-closed policy handling;
-absence due to incomplete coverage must not be interpreted as contradiction.
+`VerificationService.verify_complete()` invokes the static retriever with its
+existing role filter and, when given the authenticated account, searches
+current effective vault sections for each extracted claim. Vault retrieval
+checks the account's read grant and active version before returning evidence.
+The verification response and persisted audit citations retain the typed
+source references. Vault content is not copied into the curated Chroma index.
 
 Each call rechecks the effective row, effective date, read grant, and source
 fingerprint. Activation marks the prior version `SUPERSEDED`, so it is
 excluded on the next provider call. Permission/reviewer revocation similarly
 denies subsequent calls. Any future managed index must apply the same
 version/access check at query time and remove or filter superseded versions.
+
+## Synthetic end-to-end demonstration
+
+Run the deterministic workflow test from `project/backend`:
+
+```bash
+./.venv/bin/python -m pytest -q \
+  tests/test_document_vault/test_vault.py::test_approved_amendment_retrieval_citations_and_rejection_are_end_to_end
+```
+
+It uploads and approves a synthetic 30-day return policy, approves a 14-day
+amendment, verifies the unchanged receipt requirement and source-version
+citations through `/api/verify`, checks that an unauthorized reader is denied,
+and confirms a rejected amendment leaves active evidence unchanged. For the
+interactive API, start the backend with `./.venv/bin/python -m uvicorn
+app.main:app --reload` and open `http://127.0.0.1:8000/docs`; create HR and
+reader accounts using the configured signup codes, then use the vault upload,
+extraction review, reviewer-assignment, amendment review, and verification
+routes documented above.
 
 Citation provenance is represented by `EvidenceChunk.extraction`
 (`EvidenceExtractionProvenance`) and copied by

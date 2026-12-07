@@ -1,5 +1,3 @@
-import base64
-
 from fastapi.testclient import TestClient
 
 from app.database import db
@@ -9,152 +7,186 @@ from app.main import app
 from app.services import document_governance
 
 
-def _signup(client: TestClient, email: str, signup_code: str | None = None) -> None:
+def _account(client: TestClient, email: str, signup_code: str | None = None) -> dict[str, str]:
     payload = {"email": email, "password": "Demo1234"}
     if signup_code:
         payload["signup_code"] = signup_code
     assert client.post("/api/auth/signup", json=payload).status_code == 201
-
-
-def _login(client: TestClient, email: str) -> dict[str, str]:
     login = client.post("/api/auth/login", json={"email": email, "password": "Demo1234"})
     assert login.status_code == 200
     return {"Authorization": f"Bearer {login.json()['access_token']}"}
 
 
-def _account(client: TestClient, email: str, signup_code: str | None = None) -> dict[str, str]:
-    _signup(client, email, signup_code)
-    return _login(client, email)
-
-
 def test_hr_upload_review_and_activation_are_persisted(monkeypatch, tmp_path):
     database = tmp_path / "documents.sqlite3"
     monkeypatch.setenv("AEGIS_DB_PATH", str(database))
+    monkeypatch.setenv("AEGIS_DOCUMENT_STORAGE_DIR", str(tmp_path / "private-documents"))
     monkeypatch.setenv("AEGIS_HR_SIGNUP_CODE", "hr-secret")
-    monkeypatch.setattr("app.api.routes.documents.index_approved_version", lambda version, title: 3)
+    monkeypatch.setenv("AEGIS_ADMIN_SIGNUP_CODE", "admin-secret")
 
     with TestClient(app) as client:
-        uploader = _account(client, "uploader@hr.com", "hr-secret")
-        _signup(client, "reviewer@hr.com", "hr-secret")
-        connection = db.connect(database)
-        try:
-            assignment = db.set_hr_reviewer_assignment(connection, email="reviewer@hr.com", actor="test-admin")
-            assert assignment["role"] == "hr_reviewer"
-        finally:
-            connection.close()
-        reviewer = _login(client, "reviewer@hr.com")
+        hr = _account(client, "reviewer@hr.com", "hr-secret")
+        admin = _account(client, "administrator@admin.com", "admin-secret")
         employee = _account(client, "employee@example.com")
 
-        assert client.get("/api/documents", headers=employee).status_code == 403
-        assert client.get("/api/documents", headers=uploader).json() == []
-        assert client.get("/api/documents/reviews", headers=uploader).status_code == 403
+        connection = db.connect(database)
+        try:
+            hr_id = connection.execute(
+                "SELECT id FROM users WHERE email = ?", ("reviewer@hr.com",)
+            ).fetchone()["id"]
+            employee_id = connection.execute(
+                "SELECT id FROM users WHERE email = ?", ("employee@example.com",)
+            ).fetchone()["id"]
+        finally:
+            connection.close()
 
-        content = b"1 Annual leave\n\nEmployees receive twenty days of annual leave each year."
+        content = b"1. Annual leave\nEmployees receive twenty days of annual leave each year."
         uploaded = client.post(
             "/api/documents",
-            headers=uploader,
-            json={
-                "filename": "leave-policy.txt",
-                "contentBase64": base64.b64encode(content).decode("ascii"),
-                "title": "Leave Policy",
-                "type": "Policy",
-                "uploadKind": "original",
-                "effectiveDate": "2027-01-01",
-                "access": "All employees",
-            },
+            headers=hr,
+            data={"title": "Leave Policy"},
+            files={"file": ("leave-policy.txt", content, "text/plain")},
         )
         assert uploaded.status_code == 201, uploaded.text
         body = uploaded.json()
-        document_id = body["document"]["id"]
-        version_id = body["versionId"]
-        assert body["persisted"] is True
+        document_id = body["document_id"]
+        version_id = body["version_id"]
 
-        assert client.get(f"/api/documents/{document_id}/comparison", headers=uploader).status_code == 403
-        comparison = client.get(f"/api/documents/{document_id}/comparison", headers=reviewer)
+        grant = client.patch(
+            f"/api/documents/{document_id}/reviewers",
+            headers=admin,
+            json={
+                "reviewers": [
+                    {
+                        "user_id": hr_id,
+                        "version_id": version_id,
+                        "can_review_extraction": True,
+                        "can_approve_business": True,
+                    }
+                ]
+            },
+        )
+        assert grant.status_code == 200, grant.text
+        assert client.get("/api/documents", headers=employee).json()["documents"] == []
+        assert client.get(
+            f"/api/documents/{document_id}/versions/{version_id}", headers=employee
+        ).status_code == 404
+        permission = client.patch(
+            f"/api/documents/{document_id}/permissions",
+            headers=admin,
+            json={
+                "permissions": [
+                    {"principal_type": "user", "user_id": employee_id}
+                ]
+            },
+        )
+        assert permission.status_code == 200, permission.text
+        assert client.get(
+            f"/api/documents/{document_id}/versions/{version_id}", headers=employee
+        ).status_code == 404
+
+        comparison = client.get(
+            f"/api/documents/{document_id}/versions/{version_id}/comparison",
+            headers=hr,
+        )
         assert comparison.status_code == 200
-        assert comparison.json()["uploadedBy"] == "uploader@hr.com"
-        assert comparison.json()["assignedReviewer"] is None
-        required = [change for change in comparison.json()["changes"] if change["required"]]
-        assert required
-        queue = client.get("/api/documents/reviews", headers=reviewer)
-        assert queue.status_code == 200
-        assert queue.json()[0]["versionId"] == version_id
-        assert queue.json()[0]["uploadedBy"] == "uploader@hr.com"
+        assert comparison.json()["status"] == "INITIAL_VERSION_NO_COMPARISON_REQUIRED"
 
-        blocked = client.post(f"/api/documents/versions/{version_id}/approve", headers=reviewer, json={})
+        version = client.get(
+            f"/api/documents/{document_id}/versions/{version_id}", headers=hr
+        ).json()
+        blocked = client.post(
+            f"/api/documents/{document_id}/versions/{version_id}/review",
+            headers=hr,
+            json={"decision": "approve", "revision": version["revision"]},
+        )
         assert blocked.status_code == 409
 
-        claimed = client.post(f"/api/documents/versions/{version_id}/claim", headers=reviewer)
-        assert claimed.status_code == 200
-        assert claimed.json()["assignedReviewer"] == "reviewer@hr.com"
+        extraction = client.get(
+            f"/api/document-extractions/{version_id}", headers=hr
+        )
+        assert extraction.status_code == 200, extraction.text
+        for block in extraction.json()["blocks"]:
+            if block["review_status"] == "PENDING":
+                extraction = client.patch(
+                    f"/api/document-extractions/{version_id}/blocks/{block['block_id']}",
+                    headers=hr,
+                    json={
+                        "action": "approve",
+                        "revision": extraction.json()["revision"],
+                    },
+                )
+                assert extraction.status_code == 200, extraction.text
+        finalized = client.post(
+            f"/api/document-extractions/{version_id}/finalize",
+            headers=hr,
+            json={"revision": extraction.json()["revision"]},
+        )
+        assert finalized.status_code == 200, finalized.text
 
-        for change in required:
-            decision = client.post(
-                f"/api/documents/changes/{change['id']}/decision",
-                headers=reviewer,
-                json={"decision": "accepted", "comment": "Checked against the uploaded source."},
-            )
-            assert decision.status_code == 200
-
+        version = client.get(
+            f"/api/documents/{document_id}/versions/{version_id}", headers=hr
+        ).json()
         approved = client.post(
-            f"/api/documents/versions/{version_id}/approve",
-            headers=reviewer,
-            json={"notes": "Approved for the effective knowledge base."},
+            f"/api/documents/{document_id}/versions/{version_id}/review",
+            headers=hr,
+            json={
+                "decision": "approve",
+                "revision": version["revision"],
+                "notes": "Approved after extraction review.",
+            },
         )
         assert approved.status_code == 200, approved.text
-        assert approved.json()["indexedChunkCount"] == 3
+        assert approved.json()["business_status"] == "EFFECTIVE"
+
+        visible_to_employee = client.get(
+            f"/api/documents/{document_id}/versions/{version_id}",
+            headers=employee,
+        )
+        assert visible_to_employee.status_code == 200
+        assert visible_to_employee.json()["version_id"] == version_id
 
     connection = db.connect(database)
     try:
         version = connection.execute(
-            "SELECT status, reviewed_by, indexed_chunk_count FROM governed_document_versions WHERE version_id = ?",
+            """SELECT business_status, uploaded_by
+               FROM document_versions WHERE version_id = ?""",
             (version_id,),
         ).fetchone()
         document = connection.execute(
-            "SELECT status, current_version_id FROM governed_documents WHERE document_id = ?",
+            """SELECT title, owner_user_id FROM documents
+               WHERE document_id = ?""",
             (document_id,),
         ).fetchone()
+        review = connection.execute(
+            """SELECT reviewer_user_id, decision FROM document_reviews
+               WHERE version_id = ?""",
+            (version_id,),
+        ).fetchone()
+        sections = connection.execute(
+            """SELECT text, source_references FROM document_effective_sections
+               WHERE document_id = ? AND version_id = ?""",
+            (document_id, version_id),
+        ).fetchall()
         events = connection.execute(
-            "SELECT event FROM governed_document_audit_events WHERE document_id = ? ORDER BY event_id",
+            """SELECT event_type FROM document_audit_events
+               WHERE document_id = ? ORDER BY event_id""",
             (document_id,),
         ).fetchall()
-        assert dict(version) == {"status": "effective", "reviewed_by": "reviewer@hr.com", "indexed_chunk_count": 3}
-        assert dict(document) == {"status": "active", "current_version_id": version_id}
-        assert [row["event"] for row in events][-1] == "version_activated"
+        assert version["business_status"] == "EFFECTIVE"
+        assert version["uploaded_by"] == hr_id
+        assert document["title"] == "Leave Policy"
+        assert document["owner_user_id"] == hr_id
+        assert dict(review) == {"reviewer_user_id": hr_id, "decision": "approve"}
+        assert len(sections) == 1
+        assert "twenty days" in sections[0]["text"]
+        assert sections[0]["source_references"]
+        assert [row["event_type"] for row in events][-2:] == [
+            "business_approved",
+            "version_activated",
+        ]
     finally:
         connection.close()
-
-
-def test_reviewer_cannot_claim_own_upload(monkeypatch, tmp_path):
-    database = tmp_path / "documents.sqlite3"
-    monkeypatch.setenv("AEGIS_DB_PATH", str(database))
-    monkeypatch.setenv("AEGIS_HR_SIGNUP_CODE", "hr-secret")
-
-    with TestClient(app) as client:
-        _signup(client, "self-reviewer@hr.com", "hr-secret")
-        connection = db.connect(database)
-        try:
-            db.set_hr_reviewer_assignment(connection, email="self-reviewer@hr.com", actor="test-admin")
-        finally:
-            connection.close()
-        reviewer = _login(client, "self-reviewer@hr.com")
-        uploaded = client.post(
-            "/api/documents",
-            headers=reviewer,
-            json={
-                "filename": "procedure.txt",
-                "contentBase64": base64.b64encode(b"1 Procedure\n\nUse the approved process.").decode("ascii"),
-                "title": "HR Procedure",
-                "type": "Procedure",
-                "uploadKind": "original",
-                "effectiveDate": "2027-01-01",
-                "access": "HR only",
-            },
-        )
-        assert uploaded.status_code == 201
-        claim = client.post(f"/api/documents/versions/{uploaded.json()['versionId']}/claim", headers=reviewer)
-        assert claim.status_code == 409
-        assert "uploader" in claim.json()["detail"].lower()
 
 
 def test_approved_version_indexes_into_isolated_chroma_collection(monkeypatch, tmp_path):

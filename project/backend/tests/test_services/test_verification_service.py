@@ -6,6 +6,7 @@ from app.agents.fact_verification import FactVerificationAgent
 from app.database import db
 from app.orchestration.workflow import build_post_retrieval_graph
 from app.schemas.decision import FinalAction
+from app.schemas.document_versions import SourceReference
 from app.schemas.verification import (
     Claim,
     EvidenceChunk,
@@ -84,6 +85,42 @@ def test_service_persists_approved_workflow_and_frontend_safe_response(connectio
         "decision_created",
         "workflow_completed",
     ]
+
+
+def test_source_references_reach_api_and_persisted_citations(connection):
+    graph = build_post_retrieval_graph(
+        fact_agent=FactVerificationAgent(llm_client=_StructuredVerifier())
+    )
+    service = VerificationService(connection, graph=graph)
+    reference = SourceReference(
+        source_document_id="policy-source",
+        source_version_id="v3",
+        source_sha256="d" * 64,
+        block_id="sheet-block-4",
+        source_unit_index=4,
+        worksheet="Annual Leave",
+        row_start=12,
+        row_end=14,
+    )
+    evidence = _evidence().model_copy(
+        update={"page": None, "source_references": [reference]}
+    )
+
+    response = service.verify_prepared(
+        question="What leave is available?",
+        draft_answer="Staff receive annual leave.",
+        user_role="employee",
+        claims=[_claim()],
+        evidence_chunks=[evidence],
+    )
+
+    citation = response.verification.claims[0].citations[0]
+    serialized = citation.model_dump(mode="json")
+    assert serialized["page"] is None
+    assert serialized["source_references"] == [reference.model_dump(mode="json")]
+
+    saved_citation = db.get_claim_results(connection, response.run_id)[0]["citations"][0]
+    assert saved_citation["source_references"] == [reference.model_dump(mode="json")]
 
 
 def test_service_creates_human_review_for_insufficient_evidence(connection):
