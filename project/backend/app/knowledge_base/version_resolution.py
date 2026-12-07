@@ -45,6 +45,15 @@ def compare_documents(
     original = parse_sections(original_text)
     amendment = parse_sections(amendment_text)
 
+    if "preamble" in amendment:
+        raise ValueError(
+            "Unstructured amendment content requires human review"
+        )
+
+    if "preamble" in deleted_sections:
+        raise ValueError("Cannot delete the preamble automatically")
+
+
     if not original or not amendment and not deleted_sections:
         raise ValueError("Missing document content")
 
@@ -114,3 +123,107 @@ def resolve_document(
             sections.append(content)
 
     return "\n\n".join(sections)
+
+
+def resolve_with_provenance(
+    changes: list[dict],
+    approved_sections: list[str],
+    original_version: str,
+    amendment_version: str,
+    original_document_id: str,
+    amendment_document_id: str,
+) -> list[dict]:
+    """Resolve approved sections with source references."""
+
+    known_ids = {c["section_id"] for c in changes}
+
+    if set(approved_sections) - known_ids:
+        raise ValueError("Unknown approved section")
+
+    result = []
+
+    for change in changes:
+        section_id = change["section_id"]
+
+        use_amendment = (
+            section_id in approved_sections
+            and change["change_type"] != "unchanged"
+        )
+
+        content = (
+            change["proposed_text"]
+            if use_amendment
+            else change["original_text"]
+        )
+
+        if not content:
+            continue
+
+        result.append({
+            "section_id": section_id,
+            "text": content,
+            "source_document_id": (
+                amendment_document_id
+                if use_amendment
+                else original_document_id
+            ),
+            "source_version": (
+                amendment_version
+                if use_amendment
+                else original_version
+            ),
+        })
+
+    return result
+
+
+def apply_amendment(
+    current_sections: list[dict],
+    amendment_text: str,
+    approved_sections: list[str],
+    amendment_document_id: str,
+    amendment_version: str,
+    deleted_sections: tuple[str, ...] = (),
+) -> list[dict]:
+    """Apply another amendment while preserving source history."""
+
+    current_text = "\n\n".join(
+        section["text"] for section in current_sections
+    )
+
+    changes = compare_documents(
+        current_text,
+        amendment_text,
+        deleted_sections,
+    )
+
+    previous = {
+        section["section_id"]: section
+        for section in current_sections
+    }
+
+    if set(approved_sections) - {
+        c["section_id"] for c in changes
+    }:
+        raise ValueError("Unknown approved section")
+
+    result = []
+
+    for change in changes:
+        section_id = change["section_id"]
+
+        if (
+            section_id in approved_sections
+            and change["change_type"] != "unchanged"
+        ):
+            if change["proposed_text"]:
+                result.append({
+                    "section_id": section_id,
+                    "text": change["proposed_text"],
+                    "source_document_id": amendment_document_id,
+                    "source_version": amendment_version,
+                })
+        elif section_id in previous:
+            result.append(previous[section_id].copy())
+
+    return result

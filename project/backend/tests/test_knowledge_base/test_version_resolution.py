@@ -102,3 +102,82 @@ def test_invalid_deletion():
         compare_documents(
             ORIGINAL, "", deleted_sections=("99",)
         )
+
+
+def test_unstructured_amendment_requires_review():
+    with pytest.raises(ValueError, match="human review"):
+        compare_documents(
+            ORIGINAL,
+            "Change the return period to 14 days."
+        )
+
+
+def test_original_preamble_preserved():
+    original = "Company Policy\n\n" + ORIGINAL
+
+    changes = compare_documents(original, AMENDMENT)
+    result = resolve_document(changes, ["1", "4"])
+
+    assert result.startswith("Company Policy")
+    assert "14 days" in result
+    assert "Receipt required" in result
+
+
+def test_source_provenance():
+    from app.knowledge_base.version_resolution import (
+        resolve_with_provenance,
+    )
+
+    result = resolve_with_provenance(
+        changes=compare_documents(ORIGINAL, AMENDMENT),
+        approved_sections=["1", "4"],
+        original_version="1",
+        amendment_version="2",
+        original_document_id="policy-original",
+        amendment_document_id="policy-amendment",
+    )
+
+    sections = {s["section_id"]: s for s in result}
+
+    assert sections["1"]["source_version"] == "2"
+    assert sections["2"]["source_version"] == "1"
+    assert sections["3"]["source_version"] == "1"
+    assert sections["4"]["source_version"] == "2"
+
+    assert sections["1"]["source_document_id"] == "policy-amendment"
+    assert sections["2"]["source_document_id"] == "policy-original"
+
+
+def test_multiple_amendment_provenance():
+    from app.knowledge_base.version_resolution import (
+        resolve_with_provenance,
+        apply_amendment,
+    )
+
+    first = resolve_with_provenance(
+        compare_documents(ORIGINAL, AMENDMENT),
+        ["1", "4"],
+        "1", "2",
+        "original", "amendment-1",
+    )
+
+    second = apply_amendment(
+        current_sections=first,
+        amendment_text=(
+            "2. Refund Policy\n"
+            "Refunds processed within 3 days."
+        ),
+        approved_sections=["2"],
+        amendment_document_id="amendment-2",
+        amendment_version="3",
+    )
+
+    sections = {s["section_id"]: s for s in second}
+
+    assert sections["1"]["source_document_id"] == "amendment-1"
+    assert sections["2"]["source_document_id"] == "amendment-2"
+    assert sections["3"]["source_document_id"] == "original"
+    assert sections["4"]["source_document_id"] == "amendment-1"
+
+    assert "14 days" in sections["1"]["text"]
+    assert "3 days" in sections["2"]["text"]
