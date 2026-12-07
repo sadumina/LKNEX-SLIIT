@@ -6,6 +6,7 @@ from collections.abc import Callable
 from pathlib import Path
 
 from app.agents.security_assessment import SecurityAssessmentAgent
+from app.database import db
 from app.database.db import utc_now
 from app.schemas.auth import RegisteredUser
 from app.schemas.verification import EvidenceChunk, EvidenceExtractionProvenance, RiskLevel
@@ -143,7 +144,8 @@ class ExtractionService:
                action: str, block_id: str | None = None, *,
                authorize: Callable[[RegisteredUser, str, str], bool]) -> ExtractionResult:
         # Trusted callers must supply the same record-level policy as the review API.
-        if reviewer.role != "hr":
+        current_role = db.current_account_role(self.connection, reviewer.id)
+        if current_role != reviewer.role or current_role not in {"hr", "hr_reviewer"}:
             raise PermissionError("hr_role_required")
         with self.connection:
             self.connection.execute("BEGIN IMMEDIATE")

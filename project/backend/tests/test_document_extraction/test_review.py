@@ -27,6 +27,14 @@ def service(tmp_path):
     with closing(db.connect(tmp_path / "extraction.sqlite")) as connection:
         db.init_db(connection)
         init_extraction_db(connection)
+        for account in (HR, OTHER_HR, USER, ADMIN):
+            connection.execute(
+                """INSERT INTO users
+                   (id, email, password_hash, created_at, account_role)
+                   VALUES (?, ?, 'fixture', ?, ?)""",
+                (account.id, account.email, db.utc_now(), account.role),
+            )
+        connection.commit()
         yield ExtractionService(connection)
 
 

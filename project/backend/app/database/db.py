@@ -200,6 +200,22 @@ def connect(dp_path: Path | str | None = None) -> sqlite3.Connection:
     return conn
 
 
+def current_account_role(conn: sqlite3.Connection, user_id: int) -> UserRole | None:
+    """Resolve the account's current role, including active HR reviewer assignment."""
+    row = conn.execute(
+        """SELECT u.account_role, COALESCE(h.active, 0) AS reviewer_active
+           FROM users u
+           LEFT JOIN hr_reviewer_assignments h ON h.user_id = u.id
+           WHERE u.id = ?""",
+        (user_id,),
+    ).fetchone()
+    if row is None:
+        return None
+    if row["account_role"] == "hr" and row["reviewer_active"]:
+        return "hr_reviewer"
+    return row["account_role"]
+
+
 def init_db(conn: sqlite3.Connection) -> None:
     """Create all tables and indexes. Safe to call many times (IF NOT EXISTS). Call once at application start."""
     conn.executescript(_SCHEMA)

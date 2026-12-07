@@ -299,6 +299,14 @@ def test_pdf_upload_extraction_review_business_activation_and_evidence(vault):
         assert created["business_status"] == "PENDING_REVIEW"
         assert created["extraction_status"] == "PENDING_EXTRACTION_REVIEW"
         assert len(document_id) == len(version_id) == 32
+        detail = client.get(
+            f"/api/documents/{document_id}", headers=headers[HR.id]
+        )
+        assert detail.status_code == 200
+        assert detail.json()["document_id"] == document_id
+        assert client.get(
+            f"/api/documents/{document_id}", headers=headers[USER.id]
+        ).status_code == 404
         storage_row = connection.execute(
             "SELECT storage_key, source_sha256 FROM document_versions WHERE version_id = ?",
             (version_id,),
@@ -848,6 +856,115 @@ def test_reviewer_revocation_and_admin_extraction_denial(vault):
             f"/api/document-extractions/{upload['version_id']}",
             headers=headers[HR.id],
         ).status_code == 404
+
+
+def test_assigned_hr_reviewer_role_and_detail_scope(vault):
+    service, connection, _, _ = vault
+    reviewer = RegisteredUser(
+        id=5, email="assigned-reviewer@hr.com", role="hr_reviewer"
+    )
+    connection.execute(
+        """INSERT INTO users
+           (id, email, password_hash, created_at, account_role)
+           VALUES (?, ?, 'fixture', ?, 'hr')""",
+        (reviewer.id, reviewer.email, db.utc_now()),
+    )
+    db.set_hr_reviewer_assignment(
+        connection, email=reviewer.email, actor="synthetic-admin"
+    )
+
+    headers = _create_sessions(connection, (HR, reviewer))
+    app = _api(vault)
+    with TestClient(app) as client:
+        uploaded = client.post(
+            "/api/documents",
+            data={"title": "Synthetic assigned-reviewer policy"},
+            files={
+                "file": (
+                    "assigned-policy.txt",
+                    b"1. Access\nSynthetic access requires review.",
+                    "text/plain",
+                )
+            },
+            headers=headers[HR.id],
+        )
+        assert uploaded.status_code == 201, uploaded.text
+        uploaded = uploaded.json()
+        document_id, version_id = uploaded["document_id"], uploaded["version_id"]
+
+        service.replace_reviewers(
+            ADMIN,
+            document_id,
+            [
+                ReviewerGrantInput(
+                    user_id=reviewer.id,
+                    can_review_extraction=True,
+                    can_approve_business=True,
+                )
+            ],
+        )
+
+        detail = client.get(
+            f"/api/documents/{document_id}", headers=headers[reviewer.id]
+        )
+        assert detail.status_code == 200, detail.text
+        assert detail.json()["document_id"] == document_id
+        queue = client.get(
+            "/api/documents/review-queue", headers=headers[reviewer.id]
+        )
+        assert queue.status_code == 200, queue.text
+        assert [item["version_id"] for item in queue.json()["items"]] == [version_id]
+        assert client.get(
+            f"/api/document-extractions/{version_id}",
+            headers=headers[reviewer.id],
+        ).status_code == 200
+
+        extraction = _approve_extraction(
+            client, version_id, headers[reviewer.id]
+        )
+        assert extraction["status"] == "EXTRACTION_APPROVED"
+        version = client.get(
+            f"/api/documents/{document_id}/versions/{version_id}",
+            headers=headers[reviewer.id],
+        )
+        assert version.status_code == 200, version.text
+        approved = client.post(
+            f"/api/documents/{document_id}/versions/{version_id}/review",
+            json={"decision": "approve", "revision": version.json()["revision"]},
+            headers=headers[reviewer.id],
+        )
+        assert approved.status_code == 200, approved.text
+        assert approved.json()["business_status"] == "EFFECTIVE"
+
+        db.set_hr_reviewer_assignment(
+            connection,
+            email=reviewer.email,
+            actor="synthetic-admin",
+            active=False,
+        )
+        assert client.get(
+            f"/api/documents/{document_id}", headers=headers[reviewer.id]
+        ).status_code == 401
+        assert client.get(
+            f"/api/document-extractions/{version_id}",
+            headers=headers[reviewer.id],
+        ).status_code == 401
+
+        db.set_hr_reviewer_assignment(
+            connection, email=reviewer.email, actor="synthetic-admin"
+        )
+        headers[reviewer.id] = _create_sessions(connection, (reviewer,))[reviewer.id]
+        service.replace_reviewers(ADMIN, document_id, [])
+        assert client.get(
+            f"/api/documents/{document_id}", headers=headers[reviewer.id]
+        ).status_code == 404
+        assert client.get(
+            f"/api/document-extractions/{version_id}",
+            headers=headers[reviewer.id],
+        ).status_code == 404
+        assert client.get(
+            "/api/documents/review-queue", headers=headers[reviewer.id]
+        ).json()["items"] == []
 
 
 def test_base_version_and_review_revision_are_enforced(vault):
