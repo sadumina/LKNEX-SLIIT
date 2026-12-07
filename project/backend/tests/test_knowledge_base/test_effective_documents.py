@@ -280,3 +280,91 @@ def test_replace_effective_document(tmp_path):
         "30 days" in e.text
         for e in base.search("Return policy", "admin")
     )
+
+
+def test_live_retriever_activation(monkeypatch):
+    from app.knowledge_base import retrieval
+
+    original = object()
+    updated = object()
+
+    monkeypatch.setattr(
+        retrieval, "_active_retriever", None
+    )
+
+    monkeypatch.setattr(
+        retrieval, "_get_base_retriever",
+        lambda: original
+    )
+
+    assert retrieval.get_retriever() is original
+
+    retrieval.activate_retriever(updated)
+
+    assert retrieval.get_retriever() is updated
+    assert retrieval.get_retriever() is not original
+
+
+def test_publish_effective_document(monkeypatch, tmp_path):
+    from app.knowledge_base import retrieval
+    from app.knowledge_base import effective_documents
+
+    original = object()
+    updated = object()
+
+    monkeypatch.setattr(
+        retrieval, "_active_retriever", original
+    )
+
+    def fake_replace(base, doc, sections, sources, path):
+        assert base is original
+        return updated
+
+    monkeypatch.setattr(
+        effective_documents,
+        "replace_effective_document",
+        fake_replace,
+    )
+
+    result = effective_documents.publish_effective_document(
+        make_doc(["admin"]),
+        [],
+        [make_doc(["admin"])],
+        tmp_path / "published",
+    )
+
+    assert result is updated
+    assert retrieval.get_retriever() is updated
+
+
+def test_failed_publication_preserves_snapshot(
+    monkeypatch, tmp_path
+):
+    import pytest
+    from app.knowledge_base import retrieval
+    from app.knowledge_base import effective_documents
+
+    original = object()
+
+    monkeypatch.setattr(
+        retrieval, "_active_retriever", original
+    )
+
+    def failed_replace(*args):
+        raise ValueError("Index construction failed")
+
+    monkeypatch.setattr(
+        effective_documents,
+        "replace_effective_document",
+        failed_replace,
+    )
+
+    with pytest.raises(ValueError):
+        effective_documents.publish_effective_document(
+            make_doc(["admin"]),
+            [],
+            [make_doc(["admin"])],
+            tmp_path / "failed",
+        )
+
+    assert retrieval.get_retriever() is original

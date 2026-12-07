@@ -165,3 +165,36 @@ def replace_effective_document(
         store=store,
         embedder=base_retriever.embedder,
     )
+
+
+from threading import Lock
+
+_publish_lock = Lock()
+
+
+def publish_effective_document(
+    effective_doc,
+    sections,
+    source_documents,
+    store_path,
+):
+    """Publish an approved effective document to live retrieval."""
+    from app.knowledge_base.retrieval import (
+        get_retriever,
+        activate_retriever,
+    )
+
+    with _publish_lock:
+        base = get_retriever()
+
+        updated = replace_effective_document(
+            base,
+            effective_doc,
+            sections,
+            source_documents,
+            store_path,
+        )
+
+        activate_retriever(updated)
+
+        return updated
