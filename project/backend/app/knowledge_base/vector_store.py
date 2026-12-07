@@ -66,6 +66,14 @@ class VectorStore:
             return len(self._fallback_records())
         return self.collection.count()
 
+    def delete_document(self, document_id: str) -> None:
+        """Remove every vector for one document without resetting other documents."""
+        if self.collection is None:
+            records = [record for record in self._fallback_records() if record["doc_id"] != document_id]
+            self.fallback_path.write_text(json.dumps(records), encoding="utf-8")
+            return
+        self.collection.delete(where={"doc_id": document_id})
+
     def _fallback_records(self) -> list[dict]:
         if not self.fallback_path.exists():
             return []
@@ -76,7 +84,7 @@ class VectorStore:
         if len(chunks) != len(embeddings):
             raise ValueError("chunks and embeddings must have the same length")
         if self.collection is None:
-            records = [
+            new_records = [
                 {
                     "chunk_id": chunk.chunk_id,
                     "doc_id": chunk.doc_id,
@@ -84,6 +92,9 @@ class VectorStore:
                 }
                 for chunk, embedding in zip(chunks, embeddings)
             ]
+            new_ids = {record["chunk_id"] for record in new_records}
+            records = [record for record in self._fallback_records() if record["chunk_id"] not in new_ids]
+            records.extend(new_records)
             self.fallback_path.write_text(json.dumps(records), encoding="utf-8")
             return
         for start in range(0, len(chunks), BATCH_SIZE):

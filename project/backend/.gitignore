@@ -63,5 +63,6 @@ tmp/
 /data/aegis.db*
 /data/synthetic
 /data/processed/
+/data/governed_documents/
 /data/sample_documents
 /data/pytest-temp

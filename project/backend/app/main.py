@@ -12,6 +12,7 @@ from app.api.routes.verify import router as verify_router
 from app.api.routes.reviews import router as reviews_router
 from app.api.routes.document_extractions import router as document_extractions_router
 from app.document_extraction.service import init_extraction_db
+from app.api.routes.documents import router as documents_router
 
 
 @asynccontextmanager
@@ -70,3 +71,4 @@ app.include_router(auth_router)
 app.include_router(chat_router)
 app.include_router(reviews_router)
 app.include_router(document_extractions_router)
+app.include_router(documents_router)
