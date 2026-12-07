@@ -1,5 +1,5 @@
 import { API_URL, api } from "@/lib/api"
-import type { DocumentComparison, DocumentUploadInput, GovernanceDocument, ReviewDecision } from "@/types/document"
+import type { DocumentComparison, DocumentReviewQueueItem, DocumentUploadInput, GovernanceDocument, ReviewDecision } from "@/types/document"
 
 type UploadResult = {
   document: GovernanceDocument
@@ -30,6 +30,14 @@ export const documentService = {
 
   getDocument(id: string) {
     return api<GovernanceDocument>(`/api/documents/${encodeURIComponent(id)}`)
+  },
+
+  listReviews() {
+    return api<DocumentReviewQueueItem[]>("/api/documents/reviews")
+  },
+
+  claimReview(versionId: string) {
+    return api<{ versionId: string; assignedReviewer: string }>(`/api/documents/versions/${encodeURIComponent(versionId)}/claim`, { method: "POST" })
   },
 
   async compareVersions(documentId: string) {
