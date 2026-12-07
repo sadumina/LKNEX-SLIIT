@@ -10,6 +10,7 @@ from app.api.routes.auth import router as auth_router
 from app.api.routes.chat import router as chat_router
 from app.api.routes.verify import router as verify_router
 from app.api.routes.reviews import router as reviews_router
+from app.api.routes.documents import router as documents_router
 
 
 @asynccontextmanager
@@ -64,3 +65,4 @@ app.include_router(audit_router)
 app.include_router(auth_router)
 app.include_router(chat_router)
 app.include_router(reviews_router)
+app.include_router(documents_router)

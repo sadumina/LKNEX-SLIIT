@@ -131,6 +131,147 @@
 }
 
 @layer utilities {
+  .form-control {
+    width: 100%;
+    height: 2.5rem;
+    border: 1px solid rgb(226 232 240);
+    background: white;
+    padding: 0 0.75rem;
+    font-size: 0.75rem;
+    color: rgb(30 41 59);
+    outline: none;
+  }
+  .form-control:focus { border-color: rgb(52 120 246); }
+
+  .governance-upload-modal {
+    animation: governance-modal-enter 260ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+
+  .governance-upload-modal > div:last-child::before {
+    content: "01  SOURCE DOCUMENT      02  GOVERNANCE METADATA      03  PROCESS & REVIEW";
+    display: block;
+    margin-bottom: 1rem;
+    border: 1px solid rgb(226 232 240);
+    border-left: 3px solid rgb(37 99 235);
+    background: white;
+    padding: 0.75rem 1rem;
+    color: rgb(71 85 105);
+    font-family: var(--font-mono);
+    font-size: 0.55rem;
+    font-weight: 700;
+    letter-spacing: 0.1em;
+    white-space: pre-wrap;
+  }
+
+  .governance-upload-modal .border-dashed {
+    position: relative;
+    min-height: 17rem;
+    display: grid;
+    place-content: center;
+    overflow: hidden;
+    border-color: rgb(147 197 253);
+    background-color: white;
+    background-image:
+      radial-gradient(circle at 50% 15%, rgb(219 234 254 / 0.85), transparent 38%),
+      linear-gradient(rgb(226 232 240 / 0.45) 1px, transparent 1px),
+      linear-gradient(90deg, rgb(226 232 240 / 0.45) 1px, transparent 1px);
+    background-size: auto, 28px 28px, 28px 28px;
+    box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.8);
+  }
+
+  .governance-upload-modal .border-dashed::before,
+  .governance-upload-modal .border-dashed::after {
+    content: "";
+    position: absolute;
+    width: 2rem;
+    height: 2rem;
+    pointer-events: none;
+  }
+
+  .governance-upload-modal .border-dashed::before {
+    left: -1px;
+    top: -1px;
+    border-left: 3px solid rgb(37 99 235);
+    border-top: 3px solid rgb(37 99 235);
+  }
+
+  .governance-upload-modal .border-dashed::after {
+    right: -1px;
+    bottom: -1px;
+    border-right: 3px solid rgb(124 58 237);
+    border-bottom: 3px solid rgb(124 58 237);
+  }
+
+  .governance-upload-modal .border-dashed > svg {
+    width: 2.75rem;
+    height: 2.75rem;
+    padding: 0.65rem;
+    border-radius: 9999px;
+    background: rgb(37 99 235);
+    color: white;
+    box-shadow: 0 10px 30px rgb(37 99 235 / 0.28);
+  }
+
+  .governance-upload-modal .border-dashed label {
+    border-color: rgb(15 23 42);
+    border-radius: 0.45rem;
+    background: rgb(15 23 42);
+    color: white;
+    box-shadow: 0 8px 20px rgb(15 23 42 / 0.16);
+    transition: transform 160ms ease, background-color 160ms ease;
+  }
+
+  .governance-upload-modal .border-dashed label:hover {
+    border-color: rgb(37 99 235);
+    background: rgb(37 99 235);
+    transform: translateY(-1px);
+  }
+
+  .governance-upload-modal .border-dashed p.font-mono {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    justify-self: center;
+    border: 1px solid rgb(167 243 208);
+    border-radius: 9999px;
+    background: rgb(236 253 245);
+    padding: 0.4rem 0.75rem;
+    color: rgb(4 120 87);
+  }
+
+  .governance-upload-modal .form-control {
+    height: 2.75rem;
+    border-color: rgb(203 213 225);
+    background: white;
+    transition: border-color 160ms ease, box-shadow 160ms ease, background-color 160ms ease;
+  }
+
+  .governance-upload-modal .form-control:hover { border-color: rgb(148 163 184); }
+  .governance-upload-modal .form-control:focus {
+    border-color: rgb(37 99 235);
+    box-shadow: 0 0 0 3px rgb(37 99 235 / 0.1);
+  }
+
+  .governance-upload-modal aside {
+    position: relative;
+    border-top: 3px solid rgb(124 58 237);
+    background:
+      linear-gradient(180deg, rgb(245 243 255 / 0.9), rgb(248 250 252) 42%),
+      white;
+    box-shadow: 0 14px 35px rgb(15 23 42 / 0.06);
+  }
+
+  .governance-upload-modal > div:last-child > div:last-child {
+    position: sticky;
+    bottom: -1.5rem;
+    z-index: 10;
+    margin: 1.5rem -1.5rem -1.5rem;
+    border-top: 1px solid rgb(226 232 240);
+    background: rgb(255 255 255 / 0.96);
+    padding: 1rem 1.5rem;
+    backdrop-filter: blur(12px);
+    box-shadow: 0 -10px 30px rgb(15 23 42 / 0.06);
+  }
   .landing-grid {
     background-image:
       linear-gradient(to right, rgb(148 163 184 / 0.09) 1px, transparent 1px),
@@ -154,6 +295,11 @@
   to { opacity: 1; transform: translateY(0); }
 }
 
+@keyframes governance-modal-enter {
+  from { opacity: 0; transform: translateY(14px) scale(0.985); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
 @keyframes beam-flow {
   to { stroke-dashoffset: -50; }
 }
@@ -161,6 +307,14 @@
 @media (prefers-reduced-motion: reduce) {
   .landing-rise { animation: none; }
   .animated-beam { animation: none; stroke-dasharray: none; }
+  .governance-upload-modal { animation: none; }
+}
+
+@media (max-width: 640px) {
+  .governance-upload-modal > div:last-child::before {
+    content: "01 SOURCE  ·  02 METADATA  ·  03 REVIEW";
+    white-space: normal;
+  }
 }
 
 .capability-icon {
