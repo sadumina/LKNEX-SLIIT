@@ -156,16 +156,18 @@ class DocumentVaultService:
         )
 
     def _account_role(self, account: RegisteredUser) -> str:
-        row = self.connection.execute(
-            "SELECT account_role FROM users WHERE id = ?", (account.id,)
-        ).fetchone()
-        if row is None or row["account_role"] != account.role:
+        role = db.current_account_role(self.connection, account.id)
+        if role is None or role != account.role:
             raise VaultForbidden("account_scope_unavailable")
-        return row["account_role"]
+        return role
+
+    def _account_roles(self, account: RegisteredUser) -> tuple[str, ...]:
+        role = self._account_role(account)
+        return (role, "hr") if role == "hr_reviewer" else (role,)
 
     def _require_roles(self, account: RegisteredUser, *roles: str) -> None:
         role = self._account_role(account)
-        if role not in roles:
+        if role not in roles and not (role == "hr_reviewer" and "hr" in roles):
             raise VaultForbidden("role_not_permitted")
 
     def _is_owner(self, account: RegisteredUser, document_id: str) -> bool:
@@ -176,15 +178,17 @@ class DocumentVaultService:
         return row is not None
 
     def _has_document_read(self, account: RegisteredUser, document_id: str) -> bool:
+        roles = self._account_roles(account)
         if self._is_owner(account, document_id):
             return True
+        role_placeholders = ", ".join("?" for _ in roles)
         return self.connection.execute(
-            """SELECT 1 FROM document_permissions
+            f"""SELECT 1 FROM document_permissions
                WHERE document_id = ? AND (
                    (principal_type = 'user' AND user_id = ?)
-                   OR (principal_type = 'role' AND role = ?)
+                   OR (principal_type = 'role' AND role IN ({role_placeholders}))
                ) LIMIT 1""",
-            (document_id, account.id, account.role),
+            (document_id, account.id, *roles),
         ).fetchone() is not None
 
     def _has_reviewer_grant(
@@ -206,12 +210,13 @@ class DocumentVaultService:
         ).fetchone() is not None
 
     def _can_view_version(self, account: RegisteredUser, row: sqlite3.Row) -> bool:
+        role = self._account_role(account)
         if self._is_owner(account, row["document_id"]):
             return True
         if self._has_reviewer_grant(account, row["document_id"], row["version_id"], "can_review_extraction"):
-            return account.role == "hr"
+            return role in {"hr", "hr_reviewer"}
         if self._has_reviewer_grant(account, row["document_id"], row["version_id"], "can_approve_business"):
-            return account.role in {"hr", "admin"}
+            return role in {"hr", "hr_reviewer", "admin"}
         if self._has_document_read(account, row["document_id"]):
             return row["business_status"] == "EFFECTIVE"
         return False
@@ -537,14 +542,15 @@ class DocumentVaultService:
         return [self._version_response(row) for row in rows if self._can_view_version(account, row)]
 
     def list_documents(self, account: RegisteredUser, limit: int = 100) -> list[DocumentResponse]:
-        self._account_role(account)
+        roles = self._account_roles(account)
+        role_placeholders = ", ".join("?" for _ in roles)
         rows = self.connection.execute(
-            """SELECT d.* FROM documents d WHERE d.owner_user_id = ? OR EXISTS (
+            f"""SELECT d.* FROM documents d WHERE d.owner_user_id = ? OR EXISTS (
                    SELECT 1 FROM document_permissions p WHERE p.document_id = d.document_id
                      AND ((p.principal_type = 'user' AND p.user_id = ?)
-                       OR (p.principal_type = 'role' AND p.role = ?))
+                       OR (p.principal_type = 'role' AND p.role IN ({role_placeholders})))
                ) ORDER BY d.updated_at DESC LIMIT ?""",
-            (account.id, account.id, account.role, limit),
+            (account.id, account.id, *roles, limit),
         ).fetchall()
         return [
             DocumentResponse(
@@ -566,8 +572,8 @@ class DocumentVaultService:
                      AND (version_id IS NULL OR version_id IN (
                          SELECT version_id FROM document_versions WHERE document_id = ?
                      ))
-                     AND ((? = 'hr' AND can_review_extraction = 1)
-                       OR (? IN ('hr', 'admin') AND can_approve_business = 1))
+                     AND ((? IN ('hr', 'hr_reviewer') AND can_review_extraction = 1)
+                       OR (? IN ('hr', 'hr_reviewer', 'admin') AND can_approve_business = 1))
                    LIMIT 1""",
                 (document_id, account.id, document_id, account.role, account.role),
             ).fetchone()
@@ -612,9 +618,13 @@ class DocumentVaultService:
         version_id: str | None,
         capability: str,
     ) -> None:
-        self._account_role(account)
-        allowed_roles = {"hr"} if capability == "can_review_extraction" else {"hr", "admin"}
-        if account.role not in allowed_roles:
+        role = self._account_role(account)
+        allowed_roles = (
+            {"hr", "hr_reviewer"}
+            if capability == "can_review_extraction"
+            else {"hr", "hr_reviewer", "admin"}
+        )
+        if role not in allowed_roles:
             raise VaultForbidden("review_role_required")
         if not self._has_reviewer_grant(account, document_id, version_id, capability):
             raise VaultNotFound
@@ -880,7 +890,9 @@ class DocumentVaultService:
         return self.list_reviewers(account, document_id)
 
     def review_queue(self, account: RegisteredUser, limit: int = 100) -> list[VersionResponse]:
-        self._require_roles(account, "hr", "admin")
+        role = self._account_role(account)
+        if role not in {"hr", "hr_reviewer", "admin"}:
+            raise VaultForbidden("role_not_permitted")
         rows = self.connection.execute(
             """SELECT DISTINCT v.*, e.status AS extraction_status
                FROM document_versions v
@@ -888,7 +900,7 @@ class DocumentVaultService:
                  AND g.reviewer_user_id = ? AND (g.version_id IS NULL OR g.version_id = v.version_id)
                LEFT JOIN document_extractions e ON e.version_id = v.version_id
                WHERE v.business_status = 'PENDING_REVIEW'
-                 AND ((? = 'hr' AND g.can_review_extraction = 1)
+                 AND ((? IN ('hr', 'hr_reviewer') AND g.can_review_extraction = 1)
                    OR g.can_approve_business = 1)
                ORDER BY v.updated_at LIMIT ?""",
             (account.id, account.role, limit),
@@ -1241,8 +1253,8 @@ class DocumentVaultService:
         reviewer = self.connection.execute(
             """SELECT 1 FROM document_reviewer_grants
                WHERE document_id = ? AND reviewer_user_id = ?
-                 AND ((? = 'hr' AND can_review_extraction = 1)
-                   OR (? IN ('hr', 'admin') AND can_approve_business = 1))
+                 AND ((? IN ('hr', 'hr_reviewer') AND can_review_extraction = 1)
+                   OR (? IN ('hr', 'hr_reviewer', 'admin') AND can_approve_business = 1))
                LIMIT 1""",
             (document_id, account.id, account.role, account.role),
         ).fetchone()

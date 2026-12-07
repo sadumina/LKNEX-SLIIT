@@ -9,6 +9,7 @@ import type {
 
 type VaultVersion = {
   version_id: string
+  document_id: string
   version_number: number
   amendment_type: "initial" | "partial" | "full_replacement"
   business_status: string
@@ -151,8 +152,22 @@ export const documentService = {
   backendApprovalAvailable: true,
 
   async listDocuments(): Promise<GovernanceDocument[]> {
-    const result = await api<{ documents: VaultDocument[] }>("/api/documents")
-    return result.documents.map(mapDocument)
+    const [result, queue] = await Promise.all([
+      api<{ documents: VaultDocument[] }>("/api/documents"),
+      api<{ items: VaultVersion[] }>("/api/documents/review-queue"),
+    ])
+    const documents = new Map(
+      result.documents.map((document) => [document.document_id, document]),
+    )
+    const assignedIds = [...new Set(queue.items.map((version) => version.document_id))]
+    await Promise.all(
+      assignedIds
+        .filter((documentId) => !documents.has(documentId))
+        .map(async (documentId) => {
+          documents.set(documentId, await getVaultDocument(documentId))
+        }),
+    )
+    return [...documents.values()].map(mapDocument)
   },
 
   async getDocument(id: string): Promise<GovernanceDocument> {

@@ -81,7 +81,8 @@ def scoped_review(
     account: Annotated[RegisteredUser, Depends(require_account)],
     connection: Annotated[sqlite3.Connection, Depends(db.get_db)],
 ) -> ScopedReview:
-    if account.role != "hr":
+    current_role = db.current_account_role(connection, account.id)
+    if current_role != account.role or current_role not in {"hr", "hr_reviewer"}:
         raise HTTPException(403, "hr_role_required")
     service = ExtractionService(connection)
     vault: ReviewVault | None = getattr(request.app.state, "document_extraction_vault", None)

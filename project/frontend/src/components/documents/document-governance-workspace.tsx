@@ -64,7 +64,7 @@ export function DocumentGovernanceWorkspace() {
   const [comments, setComments] = useState<Record<string, string>>({})
 
   useEffect(() => {
-    if (account?.role !== "hr") return
+    if (account?.role !== "hr" && account?.role !== "hr_reviewer") return
     let active = true
     documentService.listDocuments()
       .then(async (items) => {
@@ -103,7 +103,7 @@ export function DocumentGovernanceWorkspace() {
   const reviewedRequired = requiredChanges.filter((change) => decisions[change.id]).length
   const allRequiredReviewed = Boolean(comparison?.ready) && reviewedRequired === requiredChanges.length
 
-  if (account?.role !== "hr") return <AccessDenied />
+  if (account?.role !== "hr" && account?.role !== "hr_reviewer") return <AccessDenied />
   if (loading) return <div className="grid min-h-[620px] place-items-center"><div className="text-center"><LoaderCircle className="mx-auto size-7 animate-spin text-violet-600" /><p className="mt-3 text-xs font-semibold text-slate-600">Loading governed documents…</p></div></div>
 
   const openDocument = (document: GovernanceDocument) => { setSelectedId(document.id); setDetailsOpen(true) }

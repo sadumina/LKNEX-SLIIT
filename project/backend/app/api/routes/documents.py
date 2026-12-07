@@ -248,3 +248,12 @@ def download_original(
             "X-Content-Type-Options": "nosniff",
         },
     )
+
+
+@router.get("/{document_id}", response_model=DocumentResponse)
+def get_document(
+    service: Service,
+    account: Account,
+    document_id: DocumentId,
+) -> DocumentResponse:
+    return _execute(service.get_document, account, document_id)
