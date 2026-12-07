@@ -1,3 +1,4 @@
 # Install alongside the backend requirements.
 Pillow>=12,<14
 pypdf>=6.4,<8
+python-multipart>=0.0.20,<1

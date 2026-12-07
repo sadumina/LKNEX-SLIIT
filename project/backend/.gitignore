@@ -61,6 +61,7 @@ tmp/
 /.local/
 
 /data/aegis.db*
+/data/private_documents/
 /data/synthetic
 /data/processed/
 /data/sample_documents
