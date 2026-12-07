@@ -168,6 +168,22 @@ def get_version(connection: sqlite3.Connection, version_id: str) -> dict | None:
     return dict(row) if row else None
 
 
+def current_version_id(connection: sqlite3.Connection, document_id: str) -> str | None:
+    row = connection.execute(
+        "SELECT current_version_id FROM governed_documents WHERE document_id = ?",
+        (document_id,),
+    ).fetchone()
+    return row["current_version_id"] if row else None
+
+
+def list_version_changes(connection: sqlite3.Connection, version_id: str) -> list[dict]:
+    rows = connection.execute(
+        "SELECT * FROM governed_document_changes WHERE version_id = ? ORDER BY rowid",
+        (version_id,),
+    )
+    return [dict(row) for row in rows]
+
+
 def latest_proposed_version(connection: sqlite3.Connection, document_id: str) -> dict | None:
     row = connection.execute("SELECT * FROM governed_document_versions WHERE document_id = ? AND status = 'proposed' ORDER BY uploaded_at DESC LIMIT 1", (document_id,)).fetchone()
     return dict(row) if row else None
