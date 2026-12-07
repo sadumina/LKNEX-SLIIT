@@ -116,6 +116,9 @@ class EvidenceChunk(BaseModel):
         description="ACTIVE or SUPERSEDED",
     )
     effective_date: Optional[str] = Field(default=None, description="Effective date of the document")
+    source_document_id: Optional[str] = None
+    source_version: Optional[str] = None
+    source_page: Optional[int] = None
     policy_topic: str = Field(default="unknown", description="Policy topic category")
     relevance_score: Optional[float] = Field(
         default=None,

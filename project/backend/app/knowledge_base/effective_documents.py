@@ -56,44 +56,9 @@ def build_effective_chunks(
                 page=page,
                 section=section["section_id"],
                 text=section["text"],
-            )
-        )
-
-    return chunks
-
-
-def build_effective_chunks(
-    effective_doc: DocumentMeta,
-    sections: list[dict],
-):
-    """Convert approved sections into searchable evidence."""
-    from app.knowledge_base.preprocessing import Chunk
-
-    if effective_doc.status != "current":
-        raise ValueError("Effective document must be current")
-
-    chunks = []
-
-    for index, section in enumerate(sections, start=1):
-        page = section.get("source_page")
-
-        if not isinstance(page, int) or page < 1:
-            raise ValueError("Valid source page required")
-
-        chunks.append(
-            Chunk(
-                chunk_id=(
-                    f"{effective_doc.doc_id}:"
-                    f"v{effective_doc.version}:{index}"
-                ),
-                doc_id=effective_doc.doc_id,
-                doc_title=effective_doc.title,
-                version=effective_doc.version,
-                effective_date=effective_doc.effective_date,
-                status="current",
-                page=page,
-                section=section["section_id"],
-                text=section["text"],
+                source_document_id=section.get("source_document_id"),
+                source_version=section.get("source_version"),
+                source_page=page,
             )
         )
 

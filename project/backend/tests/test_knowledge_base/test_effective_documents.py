@@ -454,3 +454,56 @@ def test_persistent_snapshot_recovery(monkeypatch, tmp_path):
     assert any("14 days" in e.text for e in evidence)
     assert restored.search("Return policy", "user") == []
     assert restored.search("Return policy", None) == []
+
+
+def test_retrieval_source_provenance(tmp_path):
+    from app.knowledge_base.effective_documents import (
+        build_effective_chunks,
+    )
+    from app.knowledge_base.retrieval import HybridRetriever
+    from app.knowledge_base.vector_store import VectorStore
+
+    class TestEmbedder:
+        def embed_queries(self, texts):
+            return [[1.0, 0.0] for _ in texts]
+
+        def embed_passages(self, texts):
+            return [[1.0, 0.0] for _ in texts]
+
+    doc = make_doc(["admin"])
+
+    sections = [
+        {
+            "section_id": "1",
+            "text": "Returns allowed within 14 days.",
+            "source_document_id": "amendment-1",
+            "source_version": "2",
+            "source_page": 3,
+        }
+    ]
+
+    chunks = build_effective_chunks(doc, sections)
+    embedder = TestEmbedder()
+    store = VectorStore(tmp_path / "vectors")
+
+    store.add_chunks(
+        chunks,
+        embedder.embed_passages(
+            [c.index_text for c in chunks]
+        ),
+    )
+
+    retriever = HybridRetriever(
+        chunks=chunks,
+        manifest=[doc],
+        store=store,
+        embedder=embedder,
+    )
+
+    evidence = retriever.search("Return policy", "admin")[0]
+
+    assert evidence.source_document_id == "amendment-1"
+    assert evidence.source_version == "2"
+    assert evidence.source_page == 3
+    assert evidence.doc_id == doc.doc_id
+    assert evidence.version == doc.version

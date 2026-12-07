@@ -44,6 +44,9 @@ class Chunk(BaseModel):
     page: int
     section: str | None = None
     text: str
+    source_document_id: str | None = None
+    source_version: str | None = None
+    source_page: int | None = None
 
     @property
     def index_text(self) -> str:

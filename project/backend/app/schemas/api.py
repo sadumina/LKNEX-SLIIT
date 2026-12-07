@@ -30,6 +30,9 @@ class CitationResponse(BaseModel):
     document_status: str
     effective_date: Optional[str] = None
     excerpt: str
+    source_document_id: Optional[str] = None
+    source_version: Optional[str] = None
+    source_page: Optional[int] = None
 
 
 class ClaimDecisionResponse(BaseModel):

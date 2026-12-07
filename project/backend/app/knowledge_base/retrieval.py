@@ -164,6 +164,9 @@ class HybridRetriever:
                     status=chunk.status,
                     effective_date=chunk.effective_date,
                     text=chunk.text,
+                    source_document_id=chunk.source_document_id,
+                    source_version=chunk.source_version,
+                    source_page=chunk.source_page,
                     score=round(score, 6),
                 )
             )
