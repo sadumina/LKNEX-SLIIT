@@ -11,18 +11,31 @@ from app.api.routes.chat import router as chat_router
 from app.api.routes.verify import router as verify_router
 from app.api.routes.reviews import router as reviews_router
 from app.api.routes.document_extractions import router as document_extractions_router
+from app.api.routes.documents import router as documents_router
+from app.document_vault.adapters import DocumentExtractionVaultAdapter, ManagedEvidenceProvider
+from app.document_vault.repository import init_document_vault_db
+from app.document_vault.service import DocumentVaultService
+from app.document_vault.storage import DocumentStorage
+from app.document_vault.middleware import DocumentUploadLimitMiddleware
 from app.document_extraction.service import init_extraction_db
 from app.api.routes.documents import router as documents_router
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    storage = DocumentStorage()
+    storage.ensure_root()
     conn = db.connect()
     try:
         db.init_db(conn)
         init_extraction_db(conn)
+        init_document_vault_db(conn)
+        DocumentVaultService(conn, storage).recover_pending_storage()
     finally:
         conn.close()
+    app.state.document_storage = storage
+    app.state.document_extraction_vault = DocumentExtractionVaultAdapter(db.connect, storage)
+    app.state.managed_document_evidence_provider = ManagedEvidenceProvider(db.connect, storage)
     yield
 
 
@@ -32,6 +45,7 @@ app = FastAPI(
     version="1.0.0",
     lifespan=lifespan,
 )
+app.add_middleware(DocumentUploadLimitMiddleware)
 
 # Frontend origins allowed to call this API
 allowed_origins = [
@@ -52,6 +66,7 @@ app.add_middleware(
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
+    expose_headers=["Content-Disposition"],
 )
 
 
