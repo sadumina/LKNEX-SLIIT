@@ -255,8 +255,21 @@ def activate_retriever(retriever: HybridRetriever) -> None:
 
 def get_retriever() -> HybridRetriever:
     """Return the active effective snapshot or the base index."""
+    global _active_retriever
+
     if _active_retriever is not None:
         return _active_retriever
+
+    from app.knowledge_base.snapshot_storage import (
+        load_active_snapshot,
+    )
+
+    persisted = load_active_snapshot()
+
+    if persisted is not None:
+        _active_retriever = persisted
+        return persisted
+
     return _get_base_retriever()
 
 

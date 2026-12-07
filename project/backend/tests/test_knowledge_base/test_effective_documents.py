@@ -306,6 +306,14 @@ def test_live_retriever_activation(monkeypatch):
 
 
 def test_publish_effective_document(monkeypatch, tmp_path):
+    from app.knowledge_base import snapshot_storage
+
+    monkeypatch.setattr(
+        snapshot_storage,
+        "persist_snapshot",
+        lambda *args, **kwargs: None,
+    )
+
     from app.knowledge_base import retrieval
     from app.knowledge_base import effective_documents
 
@@ -368,3 +376,81 @@ def test_failed_publication_preserves_snapshot(
         )
 
     assert retrieval.get_retriever() is original
+
+
+def test_persistent_snapshot_recovery(monkeypatch, tmp_path):
+    from app.knowledge_base import retrieval
+    from app.knowledge_base import snapshot_storage
+    from app.knowledge_base.effective_documents import (
+        build_effective_chunks,
+    )
+    from app.knowledge_base.vector_store import VectorStore
+
+    class TestEmbedder:
+        def embed_queries(self, texts):
+            return [[1.0, 0.0] for _ in texts]
+
+        def embed_passages(self, texts):
+            return [[1.0, 0.0] for _ in texts]
+
+    doc = make_doc(["admin"])
+    sections = [
+        {
+            "section_id": "1",
+            "text": "Returns allowed within 14 days.",
+            "source_page": 1,
+        }
+    ]
+
+    chunks = build_effective_chunks(doc, sections)
+    embedder = TestEmbedder()
+
+    store_path = tmp_path / "vectors"
+    store = VectorStore(store_path)
+
+    store.add_chunks(
+        chunks,
+        embedder.embed_passages(
+            [c.index_text for c in chunks]
+        ),
+    )
+
+    original = retrieval.HybridRetriever(
+        chunks=chunks,
+        manifest=[doc],
+        store=store,
+        embedder=embedder,
+    )
+
+    monkeypatch.setattr(
+        snapshot_storage,
+        "SNAPSHOT_ROOT",
+        tmp_path / "snapshots",
+    )
+
+    monkeypatch.setattr(
+        retrieval,
+        "get_embedder",
+        lambda: embedder,
+    )
+
+    snapshot_storage.persist_snapshot(
+        original, store_path
+    )
+
+    # Simulate loss of the in-memory retriever.
+    monkeypatch.setattr(
+        retrieval, "_active_retriever", None
+    )
+
+    restored = retrieval.get_retriever()
+
+    assert restored is not original
+
+    evidence = restored.search(
+        "Return policy", "admin"
+    )
+
+    assert any("14 days" in e.text for e in evidence)
+    assert restored.search("Return policy", "user") == []
+    assert restored.search("Return policy", None) == []

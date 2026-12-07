@@ -195,6 +195,12 @@ def publish_effective_document(
             store_path,
         )
 
+        from app.knowledge_base.snapshot_storage import (
+            persist_snapshot,
+        )
+
+        persist_snapshot(updated, store_path)
+
         activate_retriever(updated)
 
         return updated
