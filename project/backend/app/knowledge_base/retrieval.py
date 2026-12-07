@@ -167,6 +167,7 @@ class HybridRetriever:
                     source_document_id=chunk.source_document_id,
                     source_version=chunk.source_version,
                     source_page=chunk.source_page,
+                    source_references=chunk.source_references,
                     score=round(score, 6),
                 )
             )

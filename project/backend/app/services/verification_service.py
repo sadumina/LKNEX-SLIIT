@@ -190,6 +190,10 @@ class VerificationService:
                             "source_document_id": getattr(source, "source_document_id", None),
                             "source_version": getattr(source, "source_version", None),
                             "source_page": getattr(source, "source_page", None),
+                            "source_references": [
+                                reference.model_dump(mode="json")
+                                for reference in source.source_references
+                            ],
                             "document_status": source.document_status,
                             "effective_date": source.effective_date,
                             "excerpt": source.text,
@@ -293,6 +297,7 @@ class VerificationService:
                     source_document_id=getattr(source, "source_document_id", None),
                     source_version=getattr(source, "source_version", None),
                     source_page=getattr(source, "source_page", None),
+                    source_references=source.source_references,
                     document_title=source.doc_title,
                     document_status=source.document_status,
                     effective_date=source.effective_date,

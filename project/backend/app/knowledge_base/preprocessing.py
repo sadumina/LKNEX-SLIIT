@@ -18,9 +18,10 @@ from collections import Counter
 from pathlib import Path
 from typing import Iterable
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from app.knowledge_base.ingestion import PageRecord
+from app.schemas.document_versions import SourceReference
 
 MAX_WORDS = 180          # target upper size of a chunk
 OVERLAP_SENTENCES = 1    # sentences repeated between two chunks cut from one long paragraph
@@ -36,12 +37,13 @@ class Chunk(BaseModel):
     """A passage of a document that can be retrieved as evidence."""
 
     chunk_id: str
+    source_references: list[SourceReference] = Field(default_factory=list)
     doc_id: str
     doc_title: str
     version: str
     effective_date: str | None = None
     status: str
-    page: int
+    page: int | None = None
     section: str | None = None
     text: str
     source_document_id: str | None = None

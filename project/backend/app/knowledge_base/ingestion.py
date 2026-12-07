@@ -31,6 +31,10 @@ class DocumentMeta(BaseModel):
     status: Literal["current", "superseded"] = "current"
     allowed_roles: list[str] = Field(default_factory=list)  
     filename: str
+    source_sha256: str | None = Field(
+        default=None,
+        pattern=r"^[0-9a-f]{64}$",
+    )
 
     def is_allowed(self, role: str | None) -> bool:
         """Default-deny: a missing or unknown role gets no documents."""

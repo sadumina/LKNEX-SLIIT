@@ -5,6 +5,7 @@ from typing import List, Literal, Optional
 from pydantic import BaseModel, Field, model_validator
 
 from app.schemas.decision import FinalAction
+from app.schemas.document_versions import SourceReference
 from app.schemas.verification import RiskLevel, SecurityFinding, Verdict
 
 
@@ -24,7 +25,7 @@ class CitationResponse(BaseModel):
     chunk_id: str
     document_id: str
     section_id: Optional[str] = None
-    page: int
+    page: Optional[int] = None
     document_version: str
     document_title: Optional[str] = None
     document_status: str
@@ -33,6 +34,7 @@ class CitationResponse(BaseModel):
     source_document_id: Optional[str] = None
     source_version: Optional[str] = None
     source_page: Optional[int] = None
+    source_references: List[SourceReference] = Field(default_factory=list)
 
 
 class ClaimDecisionResponse(BaseModel):

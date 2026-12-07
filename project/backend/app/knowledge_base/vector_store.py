@@ -97,9 +97,9 @@ class VectorStore:
                         "doc_id": c.doc_id,
                         "doc_title": c.doc_title,
                         "version": c.version,
-                        "page": c.page,
                         "section": c.section or "",
                         "status": c.status,
+                        **({"page": c.page} if c.page is not None else {}),
                     }
                     for c in batch
                 ],
