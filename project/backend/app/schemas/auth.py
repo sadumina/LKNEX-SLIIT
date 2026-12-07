@@ -4,7 +4,7 @@ from typing import Literal
 
 from pydantic import BaseModel, Field, SecretStr, field_validator
 
-UserRole = Literal["user", "systems_engineer", "hr", "admin"]
+UserRole = Literal["user", "systems_engineer", "hr", "hr_reviewer", "admin"]
 
 DOMAIN_ROLES: dict[str, UserRole] = {
     "admin.com": "admin",
@@ -15,6 +15,12 @@ DOMAIN_ROLES: dict[str, UserRole] = {
 
 def role_for_email(email: str) -> UserRole:
     return DOMAIN_ROLES.get(email.rpartition("@")[2], "user")
+
+
+def role_allowed_for_email(email: str, role: str) -> bool:
+    """Validate base roles while allowing explicitly assigned HR reviewers."""
+    base_role = role_for_email(email)
+    return role == base_role or (base_role == "hr" and role == "hr_reviewer")
 
 
 class Credentials(BaseModel):

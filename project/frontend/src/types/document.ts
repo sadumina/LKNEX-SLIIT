@@ -11,6 +11,8 @@ export type DocumentVersion = {
   uploadedAt: string
   effectiveDate: string
   reviewer?: string
+  assignedReviewer?: string | null
+  uploadedBy?: string
   extractionQuality: number
 }
 
@@ -49,7 +51,21 @@ export type DocumentComparison = {
   proposedEffectiveDate: string
   partialAmendment: boolean
   qualityWarnings: string[]
+  uploadedBy: string
+  assignedReviewer: string | null
   changes: DocumentChange[]
+}
+
+export type DocumentReviewQueueItem = {
+  documentId: string
+  versionId: string
+  title: string
+  version: string
+  uploadedBy: string
+  assignedReviewer: string | null
+  uploadedAt: string
+  effectiveDate: string
+  status: string
 }
 
 export type DocumentUploadInput = {

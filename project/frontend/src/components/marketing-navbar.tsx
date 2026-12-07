@@ -16,6 +16,7 @@ const roleHome = {
   user: "/workspace",
   systems_engineer: "/systems/orchestration",
   hr: "/hr/reviews",
+  hr_reviewer: "/hr/documents",
   admin: "/admin/overview",
 } as const
 

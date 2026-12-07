@@ -9,14 +9,22 @@ from app.main import app
 from app.services import document_governance
 
 
-def _account(client: TestClient, email: str, signup_code: str | None = None) -> dict[str, str]:
+def _signup(client: TestClient, email: str, signup_code: str | None = None) -> None:
     payload = {"email": email, "password": "Demo1234"}
     if signup_code:
         payload["signup_code"] = signup_code
     assert client.post("/api/auth/signup", json=payload).status_code == 201
+
+
+def _login(client: TestClient, email: str) -> dict[str, str]:
     login = client.post("/api/auth/login", json={"email": email, "password": "Demo1234"})
     assert login.status_code == 200
     return {"Authorization": f"Bearer {login.json()['access_token']}"}
+
+
+def _account(client: TestClient, email: str, signup_code: str | None = None) -> dict[str, str]:
+    _signup(client, email, signup_code)
+    return _login(client, email)
 
 
 def test_hr_upload_review_and_activation_are_persisted(monkeypatch, tmp_path):
@@ -26,16 +34,25 @@ def test_hr_upload_review_and_activation_are_persisted(monkeypatch, tmp_path):
     monkeypatch.setattr("app.api.routes.documents.index_approved_version", lambda version, title: 3)
 
     with TestClient(app) as client:
-        hr = _account(client, "reviewer@hr.com", "hr-secret")
+        uploader = _account(client, "uploader@hr.com", "hr-secret")
+        _signup(client, "reviewer@hr.com", "hr-secret")
+        connection = db.connect(database)
+        try:
+            assignment = db.set_hr_reviewer_assignment(connection, email="reviewer@hr.com", actor="test-admin")
+            assert assignment["role"] == "hr_reviewer"
+        finally:
+            connection.close()
+        reviewer = _login(client, "reviewer@hr.com")
         employee = _account(client, "employee@example.com")
 
         assert client.get("/api/documents", headers=employee).status_code == 403
-        assert client.get("/api/documents", headers=hr).json() == []
+        assert client.get("/api/documents", headers=uploader).json() == []
+        assert client.get("/api/documents/reviews", headers=uploader).status_code == 403
 
         content = b"1 Annual leave\n\nEmployees receive twenty days of annual leave each year."
         uploaded = client.post(
             "/api/documents",
-            headers=hr,
+            headers=uploader,
             json={
                 "filename": "leave-policy.txt",
                 "contentBase64": base64.b64encode(content).decode("ascii"),
@@ -52,25 +69,36 @@ def test_hr_upload_review_and_activation_are_persisted(monkeypatch, tmp_path):
         version_id = body["versionId"]
         assert body["persisted"] is True
 
-        comparison = client.get(f"/api/documents/{document_id}/comparison", headers=hr)
+        assert client.get(f"/api/documents/{document_id}/comparison", headers=uploader).status_code == 403
+        comparison = client.get(f"/api/documents/{document_id}/comparison", headers=reviewer)
         assert comparison.status_code == 200
+        assert comparison.json()["uploadedBy"] == "uploader@hr.com"
+        assert comparison.json()["assignedReviewer"] is None
         required = [change for change in comparison.json()["changes"] if change["required"]]
         assert required
+        queue = client.get("/api/documents/reviews", headers=reviewer)
+        assert queue.status_code == 200
+        assert queue.json()[0]["versionId"] == version_id
+        assert queue.json()[0]["uploadedBy"] == "uploader@hr.com"
 
-        blocked = client.post(f"/api/documents/versions/{version_id}/approve", headers=hr, json={})
+        blocked = client.post(f"/api/documents/versions/{version_id}/approve", headers=reviewer, json={})
         assert blocked.status_code == 409
+
+        claimed = client.post(f"/api/documents/versions/{version_id}/claim", headers=reviewer)
+        assert claimed.status_code == 200
+        assert claimed.json()["assignedReviewer"] == "reviewer@hr.com"
 
         for change in required:
             decision = client.post(
                 f"/api/documents/changes/{change['id']}/decision",
-                headers=hr,
+                headers=reviewer,
                 json={"decision": "accepted", "comment": "Checked against the uploaded source."},
             )
             assert decision.status_code == 200
 
         approved = client.post(
             f"/api/documents/versions/{version_id}/approve",
-            headers=hr,
+            headers=reviewer,
             json={"notes": "Approved for the effective knowledge base."},
         )
         assert approved.status_code == 200, approved.text
@@ -95,6 +123,38 @@ def test_hr_upload_review_and_activation_are_persisted(monkeypatch, tmp_path):
         assert [row["event"] for row in events][-1] == "version_activated"
     finally:
         connection.close()
+
+
+def test_reviewer_cannot_claim_own_upload(monkeypatch, tmp_path):
+    database = tmp_path / "documents.sqlite3"
+    monkeypatch.setenv("AEGIS_DB_PATH", str(database))
+    monkeypatch.setenv("AEGIS_HR_SIGNUP_CODE", "hr-secret")
+
+    with TestClient(app) as client:
+        _signup(client, "self-reviewer@hr.com", "hr-secret")
+        connection = db.connect(database)
+        try:
+            db.set_hr_reviewer_assignment(connection, email="self-reviewer@hr.com", actor="test-admin")
+        finally:
+            connection.close()
+        reviewer = _login(client, "self-reviewer@hr.com")
+        uploaded = client.post(
+            "/api/documents",
+            headers=reviewer,
+            json={
+                "filename": "procedure.txt",
+                "contentBase64": base64.b64encode(b"1 Procedure\n\nUse the approved process.").decode("ascii"),
+                "title": "HR Procedure",
+                "type": "Procedure",
+                "uploadKind": "original",
+                "effectiveDate": "2027-01-01",
+                "access": "HR only",
+            },
+        )
+        assert uploaded.status_code == 201
+        claim = client.post(f"/api/documents/versions/{uploaded.json()['versionId']}/claim", headers=reviewer)
+        assert claim.status_code == 409
+        assert "uploader" in claim.json()["detail"].lower()
 
 
 def test_approved_version_indexes_into_isolated_chroma_collection(monkeypatch, tmp_path):

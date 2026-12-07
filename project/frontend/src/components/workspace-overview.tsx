@@ -19,7 +19,7 @@ export function WorkspaceOverview() {
   const { runs, displayRuns, loading: runsLoading, error: runsError, isDemoMode } = useOverviewData()
   const [reviewStats, setReviewStats] = useState<ReviewStats | null>(null)
   useEffect(() => {
-    if (account?.role === "hr" || account?.role === "admin") api<ReviewStats>("/api/reviews/stats").then(setReviewStats).catch(() => setReviewStats(null))
+    if (account?.role === "hr" || account?.role === "hr_reviewer" || account?.role === "admin") api<ReviewStats>("/api/reviews/stats").then(setReviewStats).catch(() => setReviewStats(null))
   }, [account?.role])
   const stats = useMemo(() => {
     const timed = displayRuns.filter((run) => typeof run.latency_ms === "number")
@@ -42,7 +42,7 @@ export function WorkspaceOverview() {
     { label: "Policy", detail: "Outcome selected", tone: "slate" },
   ]
   const completedPipeline = !latest ? 0 : latest.status === "completed" ? pipeline.length : Math.max(1, Math.round(((latest.progress ?? 0) / 100) * pipeline.length))
-  const consoleLabel = account?.role === "admin" ? "ADMIN" : account?.role === "hr" ? "REVIEW" : account?.role === "systems_engineer" ? "SYSTEMS" : "EMPLOYEE"
+  const consoleLabel = account?.role === "admin" ? "ADMIN" : account?.role === "hr" || account?.role === "hr_reviewer" ? "REVIEW" : account?.role === "systems_engineer" ? "SYSTEMS" : "EMPLOYEE"
 
   return <AppShell><div className="employee-dashboard mx-auto max-w-[1600px]">
     <header className="mb-5 flex flex-col gap-5 border-b border-slate-200 pb-5 xl:flex-row xl:items-end xl:justify-between"><div><div className="flex items-center gap-2 font-mono text-[9px] font-bold uppercase tracking-[0.14em] text-slate-400"><span>AEGIS://{consoleLabel}</span><span>/</span><span className="text-violet-700">OVERVIEW</span></div><h1 className="mt-3 text-3xl font-bold tracking-[-0.04em] text-slate-950">Security verification console</h1><p className="mt-2 text-sm text-slate-500">Operational visibility across your verified AI requests and policy outcomes.</p></div><div className="flex flex-wrap items-center gap-2"><Link href="/workspace/activity" className="inline-flex h-9 items-center border border-slate-300 bg-white px-4 text-xs font-semibold text-slate-700 transition hover:border-slate-400">View activity</Link><Link href="/workspace/chat" className="inline-flex h-9 items-center gap-2 bg-violet-700 px-4 text-xs font-semibold text-white transition hover:bg-violet-800">New verification <ArrowRight className="size-3.5" /></Link></div></header>

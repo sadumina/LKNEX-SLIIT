@@ -22,7 +22,7 @@ export function useOverviewData() {
 
     async function load() {
       try {
-        if (account?.role === "hr") {
+        if (account?.role === "hr" || account?.role === "hr_reviewer") {
           const [pending, resolved] = await Promise.all([
             api<unknown[]>("/api/reviews?status=pending"),
             api<unknown[]>("/api/reviews?status=resolved"),
@@ -54,7 +54,7 @@ export function useOverviewData() {
     }
   }, [account?.role])
 
-  const hasRealActivity = account?.role === "hr" ? hasHrReviews : runs.length > 0
+  const hasRealActivity = account?.role === "hr" || account?.role === "hr_reviewer" ? hasHrReviews : runs.length > 0
   const isDemoMode = !loading && !error && !hasRealActivity
 
   return {

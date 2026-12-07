@@ -11,8 +11,8 @@ import { BrandMark } from "@/components/brand-mark"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 
-const roleHome: Record<Role, string> = { user: "/workspace", systems_engineer: "/systems/orchestration", hr: "/hr/reviews", admin: "/admin/overview" }
-const roleLabels: Record<Role, string> = { user: "Employee workspace", systems_engineer: "Systems engineering workspace", hr: "HR review workspace", admin: "Administration workspace" }
+const roleHome: Record<Role, string> = { user: "/workspace", systems_engineer: "/systems/orchestration", hr: "/hr/documents", hr_reviewer: "/hr/documents", admin: "/admin/overview" }
+const roleLabels: Record<Role, string> = { user: "Employee workspace", systems_engineer: "Systems engineering workspace", hr: "HR workspace", hr_reviewer: "HR review workspace", admin: "Administration workspace" }
 const passwordChecks = [
   { label: "8–128 characters", test: (value: string) => value.length >= 8 && value.length <= 128 },
   { label: "Uppercase letter", test: (value: string) => /[A-Z]/.test(value) },

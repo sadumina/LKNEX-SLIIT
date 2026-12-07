@@ -4,7 +4,7 @@ import sqlite3
 
 from fastapi import APIRouter, Depends, HTTPException, status
 
-from app.api.dependencies import require_hr_account
+from app.api.dependencies import require_hr_account, require_hr_reviewer
 from app.database import db
 from app.database import documents as repository
 from app.schemas.auth import RegisteredUser
@@ -57,6 +57,19 @@ def upload_document(request: DocumentUploadRequest, account: RegisteredUser = De
         raise HTTPException(status_code=422, detail=str(error)) from error
 
 
+@router.get("/reviews")
+def list_document_reviews(account: RegisteredUser = Depends(require_hr_reviewer), connection: sqlite3.Connection = Depends(db.get_db)):
+    return repository.list_review_queue(connection)
+
+
+@router.post("/versions/{version_id}/claim")
+def claim_document_review(version_id: str, account: RegisteredUser = Depends(require_hr_reviewer), connection: sqlite3.Connection = Depends(db.get_db)):
+    try:
+        return repository.claim_review(connection, version_id, account.email)
+    except ValueError as error:
+        raise HTTPException(status_code=409, detail=str(error)) from error
+
+
 @router.get("/{document_id}")
 def get_governed_document(document_id: str, account: RegisteredUser = Depends(require_hr_account), connection: sqlite3.Connection = Depends(db.get_db)):
     document = repository.get_document(connection, document_id)
@@ -73,7 +86,7 @@ def get_version_history(document_id: str, account: RegisteredUser = Depends(requ
 
 
 @router.get("/{document_id}/comparison")
-def compare_document_versions(document_id: str, account: RegisteredUser = Depends(require_hr_account), connection: sqlite3.Connection = Depends(db.get_db)):
+def compare_document_versions(document_id: str, account: RegisteredUser = Depends(require_hr_reviewer), connection: sqlite3.Connection = Depends(db.get_db)):
     result = repository.comparison(connection, document_id)
     if result is None:
         raise HTTPException(status_code=404, detail="No proposed version is available for comparison")
@@ -81,18 +94,24 @@ def compare_document_versions(document_id: str, account: RegisteredUser = Depend
 
 
 @router.post("/changes/{change_id}/decision")
-def review_change(change_id: str, request: ChangeDecisionRequest, account: RegisteredUser = Depends(require_hr_account), connection: sqlite3.Connection = Depends(db.get_db)):
+def review_change(change_id: str, request: ChangeDecisionRequest, account: RegisteredUser = Depends(require_hr_reviewer), connection: sqlite3.Connection = Depends(db.get_db)):
     try:
         return repository.decide_change(connection, change_id, account.email, request.decision, request.comment)
     except KeyError as error:
         raise HTTPException(status_code=404, detail="Document change not found") from error
+    except ValueError as error:
+        raise HTTPException(status_code=409, detail=str(error)) from error
 
 
 @router.post("/versions/{version_id}/approve")
-def approve_version(version_id: str, request: VersionDecisionRequest, account: RegisteredUser = Depends(require_hr_account), connection: sqlite3.Connection = Depends(db.get_db)):
+def approve_version(version_id: str, request: VersionDecisionRequest, account: RegisteredUser = Depends(require_hr_reviewer), connection: sqlite3.Connection = Depends(db.get_db)):
     version = repository.get_version(connection, version_id)
     if version is None:
         raise HTTPException(status_code=404, detail="Document version not found")
+    try:
+        repository.assert_reviewer(version, account.email)
+    except ValueError as error:
+        raise HTTPException(status_code=409, detail=str(error)) from error
     total, reviewed, rejected = repository.review_readiness(connection, version_id)
     if total == 0 or reviewed != total or rejected:
         raise HTTPException(status_code=409, detail="All required changes must be accepted before activation")
@@ -105,7 +124,7 @@ def approve_version(version_id: str, request: VersionDecisionRequest, account: R
 
 
 @router.post("/versions/{version_id}/reject")
-def reject_version(version_id: str, request: VersionDecisionRequest, account: RegisteredUser = Depends(require_hr_account), connection: sqlite3.Connection = Depends(db.get_db)):
+def reject_version(version_id: str, request: VersionDecisionRequest, account: RegisteredUser = Depends(require_hr_reviewer), connection: sqlite3.Connection = Depends(db.get_db)):
     try:
         return repository.reject_version(connection, version_id, account.email, request.notes)
     except ValueError as error:
