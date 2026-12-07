@@ -26,7 +26,7 @@ class GovernedVersionMetadata(BaseModel):
     upload_kind: Literal["original", "amendment"]
     status: Literal["effective", "proposed", "superseded", "rejected"]
     sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
-    effective_date: str
+    effective_date: str | None = None
 
 
 class CurrentEffectiveDocument(BaseModel):
@@ -139,6 +139,32 @@ class AmendmentActivationPolicy(Protocol):
     ) -> bool: ...
 
 
+class VersionAuthority(Protocol):
+    """Loads immutable version metadata and the authoritative active pointer."""
+
+    def get_version(
+        self, connection: sqlite3.Connection, version_id: str
+    ) -> Mapping[str, object] | None: ...
+
+    def current_version_id(
+        self, connection: sqlite3.Connection, document_id: str
+    ) -> str | None: ...
+
+
+class GovernedVersionAuthority:
+    """Default authority for the original governed-document tables."""
+
+    def get_version(
+        self, connection: sqlite3.Connection, version_id: str
+    ) -> Mapping[str, object] | None:
+        return repository.get_version(connection, version_id)
+
+    def current_version_id(
+        self, connection: sqlite3.Connection, document_id: str
+    ) -> str | None:
+        return repository.current_version_id(connection, document_id)
+
+
 class DenyAmendmentAccess:
     def is_authorized(
         self,
@@ -198,6 +224,7 @@ class AmendmentResolutionService:
         current_document_provider: CurrentEffectiveDocumentProvider | None = None,
         approved_content_provider: ApprovedContentProvider | None = None,
         activation_policy: AmendmentActivationPolicy | None = None,
+        version_authority: VersionAuthority | None = None,
     ) -> None:
         self.access_policy = access_policy or DenyAmendmentAccess()
         self.current_document_provider = (
@@ -207,6 +234,7 @@ class AmendmentResolutionService:
             approved_content_provider or ExtractionServiceApprovedContentProvider()
         )
         self.activation_policy = activation_policy or DenyAmendmentActivation()
+        self.version_authority = version_authority or GovernedVersionAuthority()
 
     def build_review(
         self,
@@ -240,6 +268,7 @@ class AmendmentResolutionService:
         expected_parent_version_id: str,
         amendment_content: ApprovedContent,
         deleted_sections: Iterable[str] = (),
+        decision_overrides: Mapping[str, str] | None = None,
     ) -> AmendmentResolution:
         review, current, proposed, deleted = self._load_context(
             connection,
@@ -250,7 +279,11 @@ class AmendmentResolutionService:
             amendment_content=amendment_content,
             deleted_sections=deleted_sections,
         )
-        decisions = self._validated_decisions(connection, review)
+        decisions = (
+            self._validated_decisions(connection, review)
+            if decision_overrides is None
+            else self._validate_decision_overrides(review, decision_overrides)
+        )
         approved = {
             section_id
             for section_id, decision in decisions.items()
@@ -320,7 +353,9 @@ class AmendmentResolutionService:
             raise ValueError("Original version does not match expected parent")
         if original.status != "effective":
             raise ValueError("Original version is not effective")
-        if repository.current_version_id(connection, original.document_id) != original.version_id:
+        if self.version_authority.current_version_id(
+            connection, original.document_id
+        ) != original.version_id:
             raise ValueError("Amendment parent is stale")
         if (
             amendment.status != "proposed"
@@ -392,12 +427,12 @@ class AmendmentResolutionService:
         )
         return review, state, proposed, deleted
 
-    @staticmethod
     def _authoritative_version(
+        self,
         connection: sqlite3.Connection,
         supplied: GovernedVersionMetadata,
     ) -> GovernedVersionMetadata:
-        row = repository.get_version(connection, supplied.version_id)
+        row = self.version_authority.get_version(connection, supplied.version_id)
         if row is None:
             raise ValueError("Governed version does not exist")
         authoritative = GovernedVersionMetadata.model_validate(row)
@@ -405,8 +440,8 @@ class AmendmentResolutionService:
             raise ValueError("Supplied version metadata is stale or mismatched")
         return authoritative
 
-    @staticmethod
     def _validate_current_sources(
+        self,
         connection: sqlite3.Connection,
         state: CurrentEffectiveDocument,
     ) -> None:
@@ -418,7 +453,9 @@ class AmendmentResolutionService:
             for source in section.source_references:
                 if source.source_document_id != state.document_id:
                     raise ValueError("Current section cites another governed document")
-                row = repository.get_version(connection, source.source_version_id)
+                row = self.version_authority.get_version(
+                    connection, source.source_version_id
+                )
                 if row is None:
                     raise ValueError("Current section source version does not exist")
                 metadata = GovernedVersionMetadata.model_validate(row)
@@ -528,3 +565,20 @@ class AmendmentResolutionService:
         if seen != set(expected):
             raise ValueError("Stored governance comparison is incomplete")
         return decisions
+
+    @staticmethod
+    def _validate_decision_overrides(
+        review: AmendmentReview,
+        decision_overrides: Mapping[str, str],
+    ) -> dict[str, str]:
+        required_ids = {
+            change.section_id for change in review.changes if change.required
+        }
+        if set(decision_overrides) != required_ids:
+            raise ValueError("Every proposed change must be explicitly reviewed")
+        if any(
+            decision not in {"accepted", "rejected"}
+            for decision in decision_overrides.values()
+        ):
+            raise ValueError("Invalid section review decision")
+        return dict(decision_overrides)

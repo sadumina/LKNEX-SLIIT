@@ -1,112 +1,250 @@
-"""HR-only document governance routes backed by SQLite and ChromaDB."""
+
+
+"""Authenticated document-vault API routes."""
 
 import sqlite3
+from datetime import date
+from typing import Annotated, Literal
+from urllib.parse import quote
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Path as PathParam
+from fastapi import Query, Request, Response, UploadFile
 
-from app.api.dependencies import require_hr_account
+from app.api.dependencies import require_account
 from app.database import db
-from app.database import documents as repository
+from app.document_vault.models import (
+    ActivationRequest,
+    AuditEventResponse,
+    BusinessReviewRequest,
+    ComparisonResponse,
+    DocumentListResponse,
+    DocumentPermissionInput,
+    DocumentResponse,
+    PermissionResponse,
+    PermissionUpdateRequest,
+    ReviewQueueResponse,
+    ReviewerGrantInput,
+    ReviewerResponse,
+    ReviewerUpdateRequest,
+    UploadResponse,
+    VersionResponse,
+)
+from app.document_vault.service import (
+    DocumentVaultService,
+    VaultConflict,
+    VaultForbidden,
+    VaultIntegrityError,
+    VaultNotFound,
+    VaultUnprocessable,
+)
+from app.document_vault.storage import (
+    EmptyUpload,
+    UnsafeStorage,
+    UnsupportedUpload,
+    UploadTooLarge,
+)
 from app.schemas.auth import RegisteredUser
-from app.schemas.documents import ChangeDecisionRequest, DocumentUploadRequest, VersionDecisionRequest
-from app.services.document_governance import BACKEND_DIR, content_type, decode_upload, detect_changes, extract_text, index_approved_version, persist_upload, sha256, validate_extension
 
-router = APIRouter(prefix="/api/documents", tags=["Document governance"])
+router = APIRouter(prefix="/api/documents", tags=["document-vault"])
 
 
-@router.get("")
-def list_governed_documents(account: RegisteredUser = Depends(require_hr_account), connection: sqlite3.Connection = Depends(db.get_db)):
-    return repository.list_documents(connection)
+def _get_service(
+    request: Request,
+    connection: sqlite3.Connection = Depends(db.get_db),
+) -> DocumentVaultService:
+    return DocumentVaultService(
+        connection,
+        getattr(request.app.state, "document_storage", None),
+        getattr(request.app.state, "document_connection_factory", db.connect),
+    )
 
 
-@router.post("", status_code=status.HTTP_201_CREATED)
-def upload_document(request: DocumentUploadRequest, account: RegisteredUser = Depends(require_hr_account), connection: sqlite3.Connection = Depends(db.get_db)):
+Service = Annotated[DocumentVaultService, Depends(_get_service)]
+Account = Annotated[RegisteredUser, Depends(require_account)]
+DocumentId = Annotated[str, PathParam(min_length=1, max_length=200)]
+VersionId = Annotated[str, PathParam(min_length=1, max_length=200)]
+
+
+def _execute(operation, *args, **kwargs):
     try:
-        extension = validate_extension(request.filename)
-        content = decode_upload(request.content_base64)
-        text, quality, processing = extract_text(content, extension)
-        parent_version = None
-        document_id = request.parent_document_id if request.upload_kind == "amendment" else None
-        if request.upload_kind == "amendment":
-            if not document_id:
-                raise ValueError("An amendment requires a parent document")
-            parent_document = repository.get_document(connection, document_id)
-            if parent_document is None:
-                raise ValueError("Parent document was not found")
-            versions = repository.list_versions(connection, document_id)
-            parent_summary = next((version for version in versions if version["status"] == "effective"), None)
-            if parent_summary is None:
-                raise ValueError("An amendment requires an effective parent version")
-            parent_version = repository.get_version(connection, parent_summary["id"])
-
-        provisional_document_id = document_id or repository.new_id("DOC")
-        provisional_version_id = repository.new_id("VER")
-        path = persist_upload(provisional_document_id, provisional_version_id, request.filename, content)
-        document_id, version_id, version_number = repository.create_document_version(
-            connection, document_id=provisional_document_id, version_id=provisional_version_id, title=request.title, category=request.type,
-            owner_id=account.id, owner_email=account.email, access_level=request.access, upload_kind=request.upload_kind,
-            parent_version_id=parent_version["version_id"] if parent_version else None, filename=request.filename,
-            storage_path=str(path.relative_to(BACKEND_DIR)), content_type=content_type(request.filename), sha256=sha256(content),
-            effective_date=request.effective_date.isoformat(), extracted_text=text, extraction_quality=quality, processing_status=processing,
-        )
-        version = repository.get_version(connection, version_id)
-        changes = detect_changes(parent_version["extracted_text"] if parent_version else "", text, partial_amendment=request.upload_kind == "amendment")
-        repository.replace_changes(connection, version["version_id"], changes)
-        return {"document": repository.get_document(connection, document_id), "versionId": version["version_id"], "version": version_number, "processingStatus": processing, "persisted": True}
-    except ValueError as error:
-        raise HTTPException(status_code=422, detail=str(error)) from error
+        return operation(*args, **kwargs)
+    except VaultNotFound:
+        raise HTTPException(404, "document_not_found") from None
+    except VaultForbidden as exc:
+        raise HTTPException(403, str(exc)) from None
+    except VaultConflict as exc:
+        raise HTTPException(409, str(exc)) from None
+    except VaultIntegrityError as exc:
+        raise HTTPException(409, str(exc)) from None
+    except VaultUnprocessable as exc:
+        raise HTTPException(422, str(exc)) from None
+    except UploadTooLarge:
+        raise HTTPException(413, "upload_too_large") from None
+    except EmptyUpload:
+        raise HTTPException(422, "empty_upload") from None
+    except UnsupportedUpload as exc:
+        raise HTTPException(415, str(exc)) from None
+    except UnsafeStorage:
+        raise HTTPException(503, "private_document_storage_unavailable") from None
+    except OSError:
+        raise HTTPException(503, "private_document_storage_unavailable") from None
 
 
-@router.get("/{document_id}")
-def get_governed_document(document_id: str, account: RegisteredUser = Depends(require_hr_account), connection: sqlite3.Connection = Depends(db.get_db)):
-    document = repository.get_document(connection, document_id)
-    if document is None:
-        raise HTTPException(status_code=404, detail="Document not found")
-    return document
+@router.get("/review-queue", response_model=ReviewQueueResponse)
+def get_review_queue(
+    service: Service,
+    account: Account,
+    limit: Annotated[int, Query(ge=1, le=100)] = 50,
+) -> ReviewQueueResponse:
+    return ReviewQueueResponse(items=_execute(service.review_queue, account, limit))
 
 
-@router.get("/{document_id}/versions")
-def get_version_history(document_id: str, account: RegisteredUser = Depends(require_hr_account), connection: sqlite3.Connection = Depends(db.get_db)):
-    if repository.get_document(connection, document_id) is None:
-        raise HTTPException(status_code=404, detail="Document not found")
-    return repository.list_versions(connection, document_id)
+@router.post("", response_model=UploadResponse, status_code=201)
+def upload_document(
+    service: Service,
+    account: Account,
+    file: Annotated[UploadFile, File(...)],
+    title: Annotated[str, Form(min_length=1, max_length=200)],
+) -> UploadResponse:
+    file.file.seek(0)
+    return _execute(
+        service.upload_initial, account, title, file.file, file.filename,
+        file.content_type, None,
+    )
 
 
-@router.get("/{document_id}/comparison")
-def compare_document_versions(document_id: str, account: RegisteredUser = Depends(require_hr_account), connection: sqlite3.Connection = Depends(db.get_db)):
-    result = repository.comparison(connection, document_id)
-    if result is None:
-        raise HTTPException(status_code=404, detail="No proposed version is available for comparison")
-    return result
+@router.get("", response_model=DocumentListResponse)
+def list_documents(
+    service: Service,
+    account: Account,
+    limit: Annotated[int, Query(ge=1, le=100)] = 50,
+) -> DocumentListResponse:
+    return DocumentListResponse(documents=_execute(service.list_documents, account, limit))
 
 
-@router.post("/changes/{change_id}/decision")
-def review_change(change_id: str, request: ChangeDecisionRequest, account: RegisteredUser = Depends(require_hr_account), connection: sqlite3.Connection = Depends(db.get_db)):
-    try:
-        return repository.decide_change(connection, change_id, account.email, request.decision, request.comment)
-    except KeyError as error:
-        raise HTTPException(status_code=404, detail="Document change not found") from error
+@router.post("/{document_id}/versions", response_model=UploadResponse, status_code=201)
+def upload_amendment(
+    service: Service,
+    account: Account,
+    document_id: DocumentId,
+    file: Annotated[UploadFile, File(...)],
+    base_version_id: Annotated[str, Form(min_length=1, max_length=200)],
+    amendment_type: Annotated[Literal["partial", "full_replacement"], Form()],
+    effective_date: Annotated[date | None, Form()] = None,
+) -> UploadResponse:
+    file.file.seek(0)
+    return _execute(
+        service.upload_amendment, account, document_id, file.file, file.filename,
+        file.content_type, base_version_id, amendment_type, effective_date,
+    )
 
 
-@router.post("/versions/{version_id}/approve")
-def approve_version(version_id: str, request: VersionDecisionRequest, account: RegisteredUser = Depends(require_hr_account), connection: sqlite3.Connection = Depends(db.get_db)):
-    version = repository.get_version(connection, version_id)
-    if version is None:
-        raise HTTPException(status_code=404, detail="Document version not found")
-    total, reviewed, rejected = repository.review_readiness(connection, version_id)
-    if total == 0 or reviewed != total or rejected:
-        raise HTTPException(status_code=409, detail="All required changes must be accepted before activation")
-    document = repository.get_document(connection, version["document_id"])
-    try:
-        indexed = index_approved_version(version, document["title"])
-        return repository.activate_version(connection, version_id, account.email, request.notes, indexed)
-    except ValueError as error:
-        raise HTTPException(status_code=409, detail=str(error)) from error
+@router.get("/{document_id}/permissions", response_model=list[PermissionResponse])
+def get_permissions(service: Service, account: Account, document_id: DocumentId):
+    return _execute(service.list_permissions, account, document_id)
 
 
-@router.post("/versions/{version_id}/reject")
-def reject_version(version_id: str, request: VersionDecisionRequest, account: RegisteredUser = Depends(require_hr_account), connection: sqlite3.Connection = Depends(db.get_db)):
-    try:
-        return repository.reject_version(connection, version_id, account.email, request.notes)
-    except ValueError as error:
-        raise HTTPException(status_code=409, detail=str(error)) from error
+@router.patch("/{document_id}/permissions", response_model=list[PermissionResponse])
+def update_permissions(
+    service: Service,
+    account: Account,
+    document_id: DocumentId,
+    request: PermissionUpdateRequest,
+):
+    return _execute(service.replace_permissions, account, document_id, request.permissions)
+
+
+@router.get("/{document_id}/reviewers", response_model=list[ReviewerResponse])
+def get_reviewers(service: Service, account: Account, document_id: DocumentId):
+    return _execute(service.list_reviewers, account, document_id)
+
+
+@router.patch("/{document_id}/reviewers", response_model=list[ReviewerResponse])
+def update_reviewers(
+    service: Service,
+    account: Account,
+    document_id: DocumentId,
+    request: ReviewerUpdateRequest,
+):
+    return _execute(service.replace_reviewers, account, document_id, request.reviewers)
+
+
+@router.get("/{document_id}/audit", response_model=list[AuditEventResponse])
+def get_document_audit(
+    service: Service,
+    account: Account,
+    document_id: DocumentId,
+    limit: Annotated[int, Query(ge=1, le=500)] = 200,
+):
+    return _execute(service.audit_events, account, document_id, limit)
+
+
+@router.get("/{document_id}/versions", response_model=list[VersionResponse])
+def list_versions(service: Service, account: Account, document_id: DocumentId):
+    return _execute(service.list_versions, account, document_id)
+
+
+@router.get("/{document_id}/versions/{version_id}", response_model=VersionResponse)
+def get_version(
+    service: Service, account: Account, document_id: DocumentId, version_id: VersionId
+):
+    return _execute(service.get_version, account, document_id, version_id)
+
+
+@router.get("/{document_id}/versions/{version_id}/comparison", response_model=ComparisonResponse)
+def compare_version(
+    service: Service, account: Account, document_id: DocumentId, version_id: VersionId
+):
+    return _execute(service.comparison, account, document_id, version_id)
+
+
+@router.post("/{document_id}/versions/{version_id}/review", response_model=VersionResponse)
+def review_version(
+    service: Service,
+    account: Account,
+    document_id: DocumentId,
+    version_id: VersionId,
+    request: BusinessReviewRequest,
+):
+    return _execute(service.review_version, account, document_id, version_id, request)
+
+
+@router.post("/{document_id}/versions/{version_id}/activate", response_model=VersionResponse)
+def activate_version(
+    service: Service,
+    account: Account,
+    document_id: DocumentId,
+    version_id: VersionId,
+    request: ActivationRequest,
+):
+    return _execute(
+        service.activate_version, account, document_id, version_id, request.revision
+    )
+
+
+@router.post("/{document_id}/versions/{version_id}/retry-extraction", response_model=UploadResponse)
+def retry_extraction(
+    service: Service, account: Account, document_id: DocumentId, version_id: VersionId
+):
+    return _execute(service.retry_extraction, account, document_id, version_id)
+
+
+@router.get("/{document_id}/versions/{version_id}/download")
+def download_original(
+    service: Service,
+    account: Account,
+    document_id: DocumentId,
+    version_id: VersionId,
+) -> Response:
+    content, filename, media_type = _execute(
+        service.read_original, account, document_id, version_id
+    )
+    return Response(
+        content,
+        media_type=media_type,
+        headers={
+            "Content-Disposition": f'attachment; filename="{quote(filename)}"',
+            "Cache-Control": "private, no-store",
+            "X-Content-Type-Options": "nosniff",
+        },
+    )

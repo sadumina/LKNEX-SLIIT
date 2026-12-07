@@ -8,13 +8,21 @@ from app.api.dependencies import require_account
 from app.database import db
 from app.schemas.api import ChatAcceptedResponse, ChatRequest
 from app.schemas.auth import RegisteredUser
+from app.document_vault.adapters import ManagedEvidenceProvider
 from app.services.draft_chatbot import generate_draft
 from app.services.verification_service import VerificationService
 
 router = APIRouter(prefix="/api", tags=["Chat"])
 
 
-def _run_chat(run_id: str, user_id: int, role: str, question: str) -> None:
+def _run_chat(
+    run_id: str,
+    user_id: int,
+    role: str,
+    question: str,
+    account: RegisteredUser | None = None,
+    managed_evidence_provider: ManagedEvidenceProvider | None = None,
+) -> None:
     connection = db.connect()
     try:
         db.init_db(connection)
@@ -22,12 +30,16 @@ def _run_chat(run_id: str, user_id: int, role: str, question: str) -> None:
         draft = generate_draft(question, role)
         db.update_run_draft(connection, run_id, draft)
         db.update_run_stage(connection, run_id, "claim_extraction", 25)
-        VerificationService(connection).verify_complete(
+        VerificationService(
+            connection,
+            managed_evidence_provider=managed_evidence_provider,
+        ).verify_complete(
             question=question,
             draft_answer=draft,
             user_role=role,
             run_id=run_id,
             user_id=user_id,
+            account=account,
         )
     except Exception as error:
         db.fail_run(connection, run_id, f"{type(error).__name__}: {str(error)[:400]}")
@@ -50,7 +62,15 @@ def submit_chat(
         user_id=account.id,
     )
     db.log_event(connection, run_id, "gateway", "request_authenticated", {"user_id": account.id})
-    background_tasks.add_task(_run_chat, run_id, account.id, account.role, request.question)
+    background_tasks.add_task(
+        _run_chat,
+        run_id,
+        account.id,
+        account.role,
+        request.question,
+        account,
+        ManagedEvidenceProvider(),
+    )
     return ChatAcceptedResponse(run_id=run_id)
 
 

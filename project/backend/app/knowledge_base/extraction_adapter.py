@@ -96,6 +96,12 @@ def approved_content_to_sections(
             row_end=_value(location, "row_end"),
             bbox=_value(block, "bbox"),
             coordinate_space=_value(block, "coordinate_space"),
+            method=_value(block, "method"),
+            quality=_value(block, "quality"),
+            ocr_confidence=_value(block, "ocr_confidence"),
+            review_status=_value(block, "review_status"),
+            reviewer_id=_value(block, "reviewer_id"),
+            reviewed_at=_value(block, "reviewed_at"),
         )
 
         declared_section = _section_id(_value(block, "section"))

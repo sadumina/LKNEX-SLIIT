@@ -6,7 +6,12 @@ from pydantic import BaseModel, Field, model_validator
 
 from app.schemas.decision import FinalAction
 from app.schemas.document_versions import SourceReference
-from app.schemas.verification import RiskLevel, SecurityFinding, Verdict
+from app.schemas.verification import (
+    EvidenceExtractionProvenance,
+    RiskLevel,
+    SecurityFinding,
+    Verdict,
+)
 
 
 class VerifyRequest(BaseModel):
@@ -35,6 +40,7 @@ class CitationResponse(BaseModel):
     source_version: Optional[str] = None
     source_page: Optional[int] = None
     source_references: List[SourceReference] = Field(default_factory=list)
+    extraction: EvidenceExtractionProvenance | None = None
 
 
 class ClaimDecisionResponse(BaseModel):

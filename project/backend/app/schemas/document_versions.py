@@ -20,6 +20,12 @@ class SourceReference(BaseModel):
     row_end: int | None = Field(default=None, ge=1)
     bbox: tuple[float, float, float, float] | None = None
     coordinate_space: str | None = None
+    method: str | None = None
+    quality: str | None = None
+    ocr_confidence: float | None = None
+    review_status: str | None = None
+    reviewer_id: int | None = Field(default=None, ge=1)
+    reviewed_at: str | None = None
 
     @model_validator(mode="after")
     def validate_row_range(self) -> "SourceReference":
