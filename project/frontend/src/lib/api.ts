@@ -15,6 +15,10 @@ export async function api<T>(path: string, options: RequestInit = {}): Promise<T
   })
   if (!response.ok) {
     const body = await response.json().catch(() => null)
+    if (response.status === 401 && token && typeof window !== "undefined") {
+      sessionStorage.removeItem("aegis_token")
+      window.dispatchEvent(new Event("aegis:unauthorized"))
+    }
     const missingEndpoint = response.status === 404 && !body?.detail
     throw new Error(
       body?.detail ?? (missingEndpoint

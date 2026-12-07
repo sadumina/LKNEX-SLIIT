@@ -91,7 +91,11 @@ export function DocumentGovernanceWorkspace() {
     const refreshAssignments = () => {
       documentService.listDocuments()
         .then((items) => { if (active) setDocuments(items) })
-        .catch(() => undefined)
+        .catch((caught) => {
+          if (!active) return
+          setDocuments([])
+          setError(caught instanceof Error ? caught.message : "Reviewer session expired")
+        })
     }
     const timer = window.setInterval(refreshAssignments, 5_000)
     window.addEventListener("focus", refreshAssignments)
@@ -181,7 +185,7 @@ export function DocumentGovernanceWorkspace() {
     <header className="border border-slate-800 bg-[#07101f] px-6 py-6 text-white sm:px-7">
       <div className="flex flex-col justify-between gap-5 lg:flex-row lg:items-end">
         <div><div className="flex items-center gap-2 font-mono text-[9px] font-bold uppercase tracking-[0.2em] text-cyan-300"><ShieldCheck className="size-3.5" />HR document governance</div><h1 className="mt-3 text-3xl font-bold tracking-[-0.04em]">Document vault & amendment review</h1><p className="mt-2 max-w-3xl text-sm leading-6 text-slate-400">Control effective HR knowledge, compare proposed versions, and review every amendment before it can enter the retrieval pipeline.</p></div>
-        <div className="flex flex-wrap gap-2"><Button variant="outline" onClick={() => void refreshAccess()} disabled={refreshing} className="border-slate-600 bg-transparent text-white hover:bg-white/10 hover:text-white">{refreshing ? <LoaderCircle className="animate-spin" /> : <RefreshCw />}Refresh access</Button><Button onClick={() => setUploadOpen(true)} className="bg-[#3478f6] text-white hover:bg-blue-600"><UploadCloud />Upload document</Button></div>
+        <div className="flex flex-wrap items-center gap-2"><div className="border border-cyan-400/30 bg-cyan-400/5 px-3 py-2 text-right"><p className="font-mono text-[7px] uppercase tracking-wider text-cyan-300">Authenticated reviewer</p><p className="mt-0.5 text-[10px] font-semibold text-white">{account.email} · {readable(account.role)}</p></div><Button variant="outline" onClick={() => void refreshAccess()} disabled={refreshing} className="border-slate-600 bg-transparent text-white hover:bg-white/10 hover:text-white">{refreshing ? <LoaderCircle className="animate-spin" /> : <RefreshCw />}Refresh access</Button><Button onClick={() => setUploadOpen(true)} className="bg-[#3478f6] text-white hover:bg-blue-600"><UploadCloud />Upload document</Button></div>
       </div>
       <div className="mt-6 flex flex-wrap items-center gap-x-5 gap-y-2 border-t border-white/10 pt-4 font-mono text-[8px] uppercase tracking-wider text-slate-400"><span className="flex items-center gap-2 text-emerald-400"><span className="size-1.5 rounded-full bg-emerald-400" />SQLite vault connected</span><span>Default-deny access</span><span>Immutable version history</span><span className="text-cyan-300">Approved resolved sections → authorized retrieval</span></div>
     </header>
