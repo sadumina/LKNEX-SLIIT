@@ -5,7 +5,12 @@ from typing import List, Literal, Optional
 from pydantic import BaseModel, Field, model_validator
 
 from app.schemas.decision import FinalAction
-from app.schemas.verification import RiskLevel, SecurityFinding, Verdict
+from app.schemas.verification import (
+    EvidenceExtractionProvenance,
+    RiskLevel,
+    SecurityFinding,
+    Verdict,
+)
 
 
 class VerifyRequest(BaseModel):
@@ -30,6 +35,7 @@ class CitationResponse(BaseModel):
     document_status: str
     effective_date: Optional[str] = None
     excerpt: str
+    extraction: EvidenceExtractionProvenance | None = None
 
 
 class ClaimDecisionResponse(BaseModel):
