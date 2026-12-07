@@ -190,6 +190,10 @@ class VerificationService:
                             "document_status": source.document_status,
                             "effective_date": source.effective_date,
                             "excerpt": source.text,
+                            "extraction": (
+                                source.extraction.model_dump(mode="json")
+                                if source.extraction else None
+                            ),
                         }
                         for source in verdict.source_references
                     ],
@@ -291,6 +295,7 @@ class VerificationService:
                     document_status=source.document_status,
                     effective_date=source.effective_date,
                     excerpt=source.text,
+                    extraction=source.extraction,
                 )
                 for source in verdict.source_references
             ]
