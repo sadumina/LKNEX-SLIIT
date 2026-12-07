@@ -124,3 +124,12 @@ def require_review_account(
     if account.role not in ("hr", "admin"):
         raise HTTPException(status_code=403, detail="HR or admin access required")
     return account
+
+
+def require_hr_account(
+    account: RegisteredUser = Depends(require_account),
+) -> RegisteredUser:
+    """Allow only authenticated HR accounts to govern organizational documents."""
+    if account.role != "hr":
+        raise HTTPException(status_code=403, detail="HR access required")
+    return account

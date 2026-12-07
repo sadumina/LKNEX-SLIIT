@@ -18,6 +18,7 @@ from app.document_vault.service import DocumentVaultService
 from app.document_vault.storage import DocumentStorage
 from app.document_vault.middleware import DocumentUploadLimitMiddleware
 from app.document_extraction.service import init_extraction_db
+from app.api.routes.documents import router as documents_router
 
 
 @asynccontextmanager

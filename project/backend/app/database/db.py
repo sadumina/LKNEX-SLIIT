@@ -204,6 +204,9 @@ def init_db(conn: sqlite3.Connection) -> None:
         claim_columns = {column["name"] for column in conn.execute("PRAGMA table_info(claim_results)")}
         if "citations" not in claim_columns:
             conn.execute("ALTER TABLE claim_results ADD COLUMN citations TEXT")
+    from app.database.documents import init_document_schema
+
+    init_document_schema(conn)
 
 
 def get_db() -> Iterator[sqlite3.Connection]:

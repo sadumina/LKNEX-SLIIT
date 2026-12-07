@@ -65,3 +65,4 @@ tmp/
 project/backend/data/synthetic/
 project/backend/data/aegis.db*
 project/backend/data/private_documents/
+project/backend/data/governed_documents/
