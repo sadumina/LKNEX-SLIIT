@@ -1,0 +1,192 @@
+from app.knowledge_base.ingestion import DocumentMeta
+from app.knowledge_base.effective_documents import (
+    intersect_permissions,
+)
+
+
+def make_doc(roles):
+    return DocumentMeta(
+        doc_id="test",
+        title="Test Policy",
+        version="1",
+        filename="test.pdf",
+        allowed_roles=roles,
+    )
+
+
+def test_permission_intersection():
+    original = make_doc(["user", "hr", "admin"])
+    amendment = make_doc(["hr", "admin"])
+
+    assert intersect_permissions(
+        [original, amendment]
+    ) == ["admin", "hr"]
+
+
+def test_wildcard_permissions():
+    assert intersect_permissions([
+        make_doc(["*"]),
+        make_doc(["admin"]),
+    ]) == ["admin"]
+
+
+def test_default_deny():
+    assert intersect_permissions([
+        make_doc(["admin"]),
+        make_doc([]),
+    ]) == []
+
+
+def test_no_sources():
+    assert intersect_permissions([]) == []
+
+
+def test_disjoint_permissions():
+    assert intersect_permissions([
+        make_doc(["hr"]),
+        make_doc(["user"]),
+    ]) == []
+
+
+def test_effective_chunks():
+    from app.knowledge_base.effective_documents import (
+        build_effective_chunks,
+    )
+
+    doc = make_doc(["admin"])
+
+    sections = [
+        {
+            "section_id": "1",
+            "text": "Returns allowed within 14 days.",
+            "source_page": 1,
+        },
+        {
+            "section_id": "2",
+            "text": "Refunds processed within 5 days.",
+            "source_page": 2,
+        },
+    ]
+
+    chunks = build_effective_chunks(doc, sections)
+
+    assert len(chunks) == 2
+    assert chunks[0].section == "1"
+    assert chunks[0].status == "current"
+    assert "14 days" in chunks[0].text
+    assert "5 days" in chunks[1].text
+    assert chunks[1].page == 2
+
+
+def test_missing_source_page():
+    import pytest
+    from app.knowledge_base.effective_documents import (
+        build_effective_chunks,
+    )
+
+    with pytest.raises(ValueError, match="source page"):
+        build_effective_chunks(
+            make_doc(["admin"]),
+            [{"section_id": "1", "text": "Policy"}],
+        )
+
+
+def test_effective_chunks():
+    from app.knowledge_base.effective_documents import (
+        build_effective_chunks,
+    )
+
+    doc = make_doc(["admin"])
+
+    sections = [
+        {
+            "section_id": "1",
+            "text": "Returns allowed within 14 days.",
+            "source_page": 1,
+        },
+        {
+            "section_id": "2",
+            "text": "Refunds processed within 5 days.",
+            "source_page": 2,
+        },
+    ]
+
+    chunks = build_effective_chunks(doc, sections)
+
+    assert len(chunks) == 2
+    assert chunks[0].section == "1"
+    assert chunks[0].status == "current"
+    assert "14 days" in chunks[0].text
+    assert "5 days" in chunks[1].text
+    assert chunks[1].page == 2
+
+
+def test_missing_source_page():
+    import pytest
+    from app.knowledge_base.effective_documents import (
+        build_effective_chunks,
+    )
+
+    with pytest.raises(ValueError, match="source page"):
+        build_effective_chunks(
+            make_doc(["admin"]),
+            [{"section_id": "1", "text": "Policy"}],
+        )
+
+
+def test_effective_document_retrieval(tmp_path):
+    from app.knowledge_base.effective_documents import (
+        build_effective_chunks,
+    )
+    from app.knowledge_base.retrieval import HybridRetriever
+    from app.knowledge_base.vector_store import VectorStore
+
+    class TestEmbedder:
+        def embed_queries(self, texts):
+            return [[1.0, 0.0] for _ in texts]
+
+        def embed_passages(self, texts):
+            return [[1.0, 0.0] for _ in texts]
+
+    doc = make_doc(["admin"])
+
+    sections = [
+        {
+            "section_id": "1",
+            "text": "Returns allowed within 14 days.",
+            "source_page": 1,
+        },
+        {
+            "section_id": "2",
+            "text": "Refunds processed within 5 days.",
+            "source_page": 2,
+        },
+    ]
+
+    chunks = build_effective_chunks(doc, sections)
+    embedder = TestEmbedder()
+
+    store = VectorStore(tmp_path / "vectors")
+    store.add_chunks(
+        chunks,
+        embedder.embed_passages(
+            [c.index_text for c in chunks]
+        ),
+    )
+
+    retriever = HybridRetriever(
+        chunks=chunks,
+        manifest=[doc],
+        store=store,
+        embedder=embedder,
+    )
+
+    evidence = retriever.search("Return policy", "admin")
+
+    assert evidence
+    assert any("14 days" in e.text for e in evidence)
+    assert all(e.status == "current" for e in evidence)
+    assert all("30 days" not in e.text for e in evidence)
+
+    assert retriever.search("Return policy", "user") == []
+    assert retriever.search("Return policy", None) == []
