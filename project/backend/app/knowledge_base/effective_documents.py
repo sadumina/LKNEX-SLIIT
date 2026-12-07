@@ -98,3 +98,70 @@ def build_effective_chunks(
         )
 
     return chunks
+
+
+def replace_effective_document(
+    base_retriever,
+    effective_doc,
+    sections,
+    source_documents,
+    store_path,
+):
+    """Build a replacement retrieval snapshot."""
+    from app.knowledge_base.retrieval import HybridRetriever
+    from app.knowledge_base.vector_store import VectorStore
+
+    if not source_documents:
+        raise ValueError("Source documents are required")
+
+    original = base_retriever.docs.get(effective_doc.doc_id)
+
+    if original is None:
+        raise ValueError("Original document not found")
+
+    permissions = intersect_permissions(
+        [original, effective_doc, *source_documents]
+    )
+
+    effective_doc = effective_doc.model_copy(
+        update={"allowed_roles": permissions}
+    )
+
+    replaced_ids = {
+        effective_doc.doc_id,
+        *(doc.doc_id for doc in source_documents),
+    }
+
+    chunks = [
+        chunk for chunk in base_retriever.chunks
+        if chunk.doc_id not in replaced_ids
+    ]
+
+    chunks.extend(
+        build_effective_chunks(effective_doc, sections)
+    )
+
+    manifest = [
+        doc for doc in base_retriever.docs.values()
+        if doc.doc_id not in replaced_ids
+    ]
+
+    manifest.append(effective_doc)
+
+    store = VectorStore(store_path)
+
+    if store.count() != 0:
+        raise ValueError("Replacement store must be empty")
+
+    embeddings = base_retriever.embedder.embed_passages(
+        [chunk.index_text for chunk in chunks]
+    )
+
+    store.add_chunks(chunks, embeddings)
+
+    return HybridRetriever(
+        chunks=chunks,
+        manifest=manifest,
+        store=store,
+        embedder=base_retriever.embedder,
+    )

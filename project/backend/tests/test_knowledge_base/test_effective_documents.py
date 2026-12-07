@@ -190,3 +190,93 @@ def test_effective_document_retrieval(tmp_path):
 
     assert retriever.search("Return policy", "user") == []
     assert retriever.search("Return policy", None) == []
+
+
+def test_replace_effective_document(tmp_path):
+    from app.knowledge_base.effective_documents import (
+        build_effective_chunks,
+        replace_effective_document,
+    )
+    from app.knowledge_base.retrieval import HybridRetriever
+    from app.knowledge_base.vector_store import VectorStore
+
+    class TestEmbedder:
+        def embed_queries(self, texts):
+            return [[1.0, 0.0] for _ in texts]
+
+        def embed_passages(self, texts):
+            return [[1.0, 0.0] for _ in texts]
+
+    original = make_doc(["admin", "user"])
+
+    old_sections = [
+        {
+            "section_id": "1",
+            "text": "Returns allowed within 30 days.",
+            "source_page": 1,
+        },
+        {
+            "section_id": "2",
+            "text": "Receipt required.",
+            "source_page": 1,
+        },
+    ]
+
+    chunks = build_effective_chunks(original, old_sections)
+    embedder = TestEmbedder()
+    store = VectorStore(tmp_path / "original")
+
+    store.add_chunks(
+        chunks,
+        embedder.embed_passages(
+            [c.index_text for c in chunks]
+        ),
+    )
+
+    base = HybridRetriever(
+        chunks=chunks,
+        manifest=[original],
+        store=store,
+        embedder=embedder,
+    )
+
+    amendment = original.model_copy(
+        update={
+            "doc_id": "amendment-1",
+            "allowed_roles": ["admin"],
+        }
+    )
+
+    effective = original.model_copy(
+        update={"version": "2"}
+    )
+
+    new_sections = [
+        {
+            "section_id": "1",
+            "text": "Returns allowed within 14 days.",
+            "source_page": 1,
+        },
+        old_sections[1],
+    ]
+
+    updated = replace_effective_document(
+        base,
+        effective,
+        new_sections,
+        [amendment],
+        tmp_path / "updated",
+    )
+
+    evidence = updated.search("Return policy", "admin")
+
+    assert any("14 days" in e.text for e in evidence)
+    assert all("30 days" not in e.text for e in evidence)
+    assert any("Receipt required" in e.text for e in evidence)
+    assert updated.search("Return policy", "user") == []
+    assert updated.search("Return policy", None) == []
+
+    assert any(
+        "30 days" in e.text
+        for e in base.search("Return policy", "admin")
+    )
