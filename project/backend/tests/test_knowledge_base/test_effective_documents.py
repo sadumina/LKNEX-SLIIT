@@ -91,49 +91,6 @@ def test_missing_source_page():
         )
 
 
-def test_effective_chunks():
-    from app.knowledge_base.effective_documents import (
-        build_effective_chunks,
-    )
-
-    doc = make_doc(["admin"])
-
-    sections = [
-        {
-            "section_id": "1",
-            "text": "Returns allowed within 14 days.",
-            "source_page": 1,
-        },
-        {
-            "section_id": "2",
-            "text": "Refunds processed within 5 days.",
-            "source_page": 2,
-        },
-    ]
-
-    chunks = build_effective_chunks(doc, sections)
-
-    assert len(chunks) == 2
-    assert chunks[0].section == "1"
-    assert chunks[0].status == "current"
-    assert "14 days" in chunks[0].text
-    assert "5 days" in chunks[1].text
-    assert chunks[1].page == 2
-
-
-def test_missing_source_page():
-    import pytest
-    from app.knowledge_base.effective_documents import (
-        build_effective_chunks,
-    )
-
-    with pytest.raises(ValueError, match="source page"):
-        build_effective_chunks(
-            make_doc(["admin"]),
-            [{"section_id": "1", "text": "Policy"}],
-        )
-
-
 def test_effective_document_retrieval(tmp_path):
     from app.knowledge_base.effective_documents import (
         build_effective_chunks,

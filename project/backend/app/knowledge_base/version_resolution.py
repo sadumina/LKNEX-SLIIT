@@ -1,6 +1,9 @@
 """Document versioning and amendment resolution."""
 
 import re
+from collections.abc import Iterable, Sequence
+
+from app.schemas.document_versions import EffectiveSection
 
 SECTION_PATTERN = re.compile(
     r"^(\d+(?:\.\d+)+|\d+[.)])\s+(?=[A-Za-z])"
@@ -227,3 +230,56 @@ def apply_amendment(
             result.append(previous[section_id].copy())
 
     return result
+
+
+def apply_amendment_with_provenance(
+    current_sections: Sequence[EffectiveSection],
+    amendment_sections: Sequence[EffectiveSection],
+    approved_sections: Iterable[str],
+    deleted_sections: Iterable[str] = (),
+) -> list[EffectiveSection]:
+    """Apply approved section changes while preserving their source references.
+
+    ``deleted_sections`` describes proposed deletions; a section is removed
+    only when it is also present in ``approved_sections``. Unapproved edits
+    retain the current section and its original provenance.
+    """
+    current_by_id: dict[str, EffectiveSection] = {}
+    for section in current_sections:
+        if section.section_id in current_by_id:
+            raise ValueError(f"Duplicate current section: {section.section_id}")
+        current_by_id[section.section_id] = section
+
+    amendment_by_id: dict[str, EffectiveSection] = {}
+    for section in amendment_sections:
+        if section.section_id in amendment_by_id:
+            raise ValueError(f"Duplicate amendment section: {section.section_id}")
+        amendment_by_id[section.section_id] = section
+
+    approved = set(approved_sections)
+    proposed_deletions = set(deleted_sections)
+    current_ids = set(current_by_id)
+    amendment_ids = set(amendment_by_id)
+
+    if proposed_deletions - current_ids:
+        raise ValueError("Cannot delete an unknown section")
+    if proposed_deletions & amendment_ids:
+        raise ValueError("A section cannot be amended and deleted together")
+    if approved - (amendment_ids | proposed_deletions):
+        raise ValueError("Approved section has no proposed amendment or deletion")
+
+    resolved: list[EffectiveSection] = []
+    for section in current_sections:
+        section_id = section.section_id
+        if section_id in proposed_deletions and section_id in approved:
+            continue
+        if section_id in amendment_by_id and section_id in approved:
+            resolved.append(amendment_by_id[section_id])
+        else:
+            resolved.append(section)
+
+    for section in amendment_sections:
+        if section.section_id not in current_by_id and section.section_id in approved:
+            resolved.append(section)
+
+    return resolved
