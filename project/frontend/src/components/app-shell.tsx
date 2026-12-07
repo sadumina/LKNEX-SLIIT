@@ -2,7 +2,7 @@
 
 import Link from "next/link"
 import { usePathname } from "next/navigation"
-import { Activity, Bot, ChevronDown, ClipboardCheck, FolderKanban, Gauge, HelpCircle, Home, LockKeyhole, LogOut, Menu, Radio, ShieldCheck, UserRound, Users, Workflow } from "lucide-react"
+import { Activity, Bot, ChevronDown, ClipboardCheck, FileArchive, FolderKanban, Gauge, HelpCircle, Home, LockKeyhole, LogOut, Menu, Radio, ShieldCheck, UserRound, Users, Workflow } from "lucide-react"
 import { useAuth } from "@/components/auth-provider"
 import { BrandMark } from "@/components/brand-mark"
 import { RoleTour } from "@/components/role-tour"
@@ -26,12 +26,13 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     { href: "/systems/orchestration", label: "Agent orchestration", icon: Workflow, roles: ["systems_engineer", "admin"], group: "operations" },
     { href: "/systems/runs", label: "Verification runs", icon: ClipboardCheck, roles: ["systems_engineer", "admin"], group: "operations" },
     { href: "/hr/reviews", label: "Human review", icon: Users, roles: ["hr", "admin"], group: "operations" },
+    { href: "/hr/documents", label: "Document governance", icon: FileArchive, roles: ["hr"], group: "operations" },
     { href: "/admin/overview", label: "Admin overview", icon: ShieldCheck, roles: ["admin"], group: "administration" },
   ].filter((item) => item.roles.includes(account.role))
 
   const isActive = (href: string) => pathname === href || (href !== "/workspace" && pathname.startsWith(`${href}/`))
   const currentLabel = links.find((item) => isActive(item.href))?.label ?? "Workspace"
-  const tourTargets: Record<string, string> = { "/workspace": "nav-overview", "/workspace/chat": "nav-chat", "/workspace/activity": "nav-activity", "/systems/orchestration": "nav-orchestration", "/systems/runs": "nav-runs", "/hr/reviews": "nav-reviews", "/admin/overview": "nav-admin" }
+  const tourTargets: Record<string, string> = { "/workspace": "nav-overview", "/workspace/chat": "nav-chat", "/workspace/activity": "nav-activity", "/systems/orchestration": "nav-orchestration", "/systems/runs": "nav-runs", "/hr/reviews": "nav-reviews", "/hr/documents": "nav-documents", "/admin/overview": "nav-admin" }
 
   const renderLinks = (group: string) => <nav className="mt-2 space-y-1 px-3">{links.filter((item) => item.group === group).map(({ href, label, icon: Icon }) => {
     const active = isActive(href)
