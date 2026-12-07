@@ -88,6 +88,24 @@ class ExtractionResult(BaseModel):
     claims: List[ExtractedClaim] = Field(default_factory=list)
 
 
+class EvidenceExtractionProvenance(BaseModel):
+    """Source coordinates and validation metadata for managed document evidence."""
+
+    source_sha256: str
+    source_unit: int
+    worksheet: str | None = None
+    slide: int | None = None
+    row_start: int | None = None
+    row_end: int | None = None
+    method: str
+    quality: str
+    ocr_confidence: float | None = None
+    bbox: tuple[float, float, float, float] | None = None
+    coordinate_space: str | None = None
+    review_status: str
+    reviewed_at: str | None = None
+
+
 class EvidenceChunk(BaseModel):
     """Evidence passage supporting both retrieval and verification names."""
 
@@ -126,6 +144,7 @@ class EvidenceChunk(BaseModel):
     source_version: Optional[str] = None
     source_page: Optional[int] = None
     policy_topic: str = Field(default="unknown", description="Policy topic category")
+    extraction: EvidenceExtractionProvenance | None = None
     relevance_score: Optional[float] = Field(
         default=None,
         validation_alias=AliasChoices("relevance_score", "score"),
