@@ -24,6 +24,7 @@ from app.document_vault.models import (
     PermissionUpdateRequest,
     ReviewQueueResponse,
     ReviewerAssignmentOverviewResponse,
+    BulkReviewerAssignmentResponse,
     ReviewerGrantInput,
     ReviewerResponse,
     ReviewerUpdateRequest,
@@ -108,6 +109,20 @@ def get_reviewer_assignment_overview(
     service: Service, account: Account
 ) -> ReviewerAssignmentOverviewResponse:
     return _execute(service.reviewer_assignment_overview, account)
+
+
+@router.post(
+    "/reviewer-assignments/{reviewer_user_id}/pending",
+    response_model=BulkReviewerAssignmentResponse,
+)
+def assign_pending_documents(
+    service: Service,
+    account: Account,
+    reviewer_user_id: Annotated[int, PathParam(gt=0)],
+) -> BulkReviewerAssignmentResponse:
+    return _execute(
+        service.assign_unassigned_pending_documents, account, reviewer_user_id
+    )
 
 
 @router.post("", response_model=UploadResponse, status_code=201)

@@ -169,6 +169,11 @@ class ReviewerAssignmentOverviewResponse(BaseModel):
     documents: list[ReviewerAssignmentDocumentResponse] = Field(default_factory=list)
 
 
+class BulkReviewerAssignmentResponse(BaseModel):
+    reviewer_user_id: int
+    assigned_documents: int
+
+
 class AmendmentChangeResponse(BaseModel):
     section_id: str
     change_type: Literal["added", "modified", "unchanged", "deleted"]

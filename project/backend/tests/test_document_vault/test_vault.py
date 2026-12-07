@@ -911,6 +911,54 @@ def test_admin_can_assign_one_active_hr_reviewer_from_overview(vault):
         assert refreshed["documents"][0]["reviewer_email"] == HR.email
 
 
+def test_admin_can_bulk_assign_unassigned_pending_documents(vault):
+    _, connection, _, _ = vault
+    db.set_hr_reviewer_assignment(
+        connection, email=HR.email, actor="synthetic-admin"
+    )
+    headers = _create_sessions(connection, (HR, OTHER_HR, ADMIN))
+    app = _api(vault)
+    with TestClient(app) as client:
+        for title in ("Synthetic emergency policy", "Synthetic leave policy"):
+            upload = client.post(
+                "/api/documents",
+                data={"title": title},
+                files={"file": ("policy.txt", b"1. Synthetic policy", "text/plain")},
+                headers=headers[OTHER_HR.id],
+            )
+            assert upload.status_code == 201, upload.text
+
+        forbidden = client.post(
+            f"/api/documents/reviewer-assignments/{HR.id}/pending",
+            headers=headers[OTHER_HR.id],
+        )
+        assert forbidden.status_code == 403
+
+        assigned = client.post(
+            f"/api/documents/reviewer-assignments/{HR.id}/pending",
+            headers=headers[ADMIN.id],
+        )
+        assert assigned.status_code == 200, assigned.text
+        assert assigned.json() == {
+            "reviewer_user_id": HR.id,
+            "assigned_documents": 2,
+        }
+
+        queue = client.get(
+            "/api/documents/review-queue", headers=headers[HR.id]
+        )
+        assert queue.status_code == 200, queue.text
+        assert len(queue.json()["items"]) == 2
+        assert all(item["can_review_extraction"] for item in queue.json()["items"])
+
+        repeated = client.post(
+            f"/api/documents/reviewer-assignments/{HR.id}/pending",
+            headers=headers[ADMIN.id],
+        )
+        assert repeated.status_code == 200
+        assert repeated.json()["assigned_documents"] == 0
+
+
 def test_assigned_hr_reviewer_role_and_detail_scope(vault):
     service, connection, _, _ = vault
     reviewer = RegisteredUser(

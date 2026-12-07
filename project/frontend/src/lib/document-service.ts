@@ -204,6 +204,13 @@ export const documentService = {
     )
   },
 
+  assignAllPendingDocuments(reviewerUserId: number) {
+    return api<{ reviewer_user_id: number; assigned_documents: number }>(
+      `/api/documents/reviewer-assignments/${reviewerUserId}/pending`,
+      { method: "POST" },
+    )
+  },
+
   assignReviewer(
     documentId: string,
     versionId: string,

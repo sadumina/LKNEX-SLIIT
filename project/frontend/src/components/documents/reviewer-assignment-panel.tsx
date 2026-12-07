@@ -31,6 +31,8 @@ export function ReviewerAssignmentPanel() {
   const [selection, setSelection] = useState<Record<string, string>>({})
   const [busyDocument, setBusyDocument] = useState("")
   const [busyAccount, setBusyAccount] = useState<number | null>(null)
+  const [bulkReviewerId, setBulkReviewerId] = useState("")
+  const [bulkAssigning, setBulkAssigning] = useState(false)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState("")
 
@@ -40,6 +42,9 @@ export function ReviewerAssignmentPanel() {
   ) => {
     setAccounts(accountData)
     setOverview(assignmentData)
+    setBulkReviewerId((current) => assignmentData.reviewers.some(
+      (reviewer) => String(reviewer.user_id) === current,
+    ) ? current : String(assignmentData.reviewers[0]?.user_id ?? ""))
     setSelection((current) => {
       const next = { ...current }
       assignmentData.documents.forEach((document) => {
@@ -138,6 +143,30 @@ export function ReviewerAssignmentPanel() {
     }
   }
 
+  const assignAllPending = async () => {
+    const reviewerId = Number(bulkReviewerId)
+    if (!reviewerId) {
+      toast.error("Select an active HR Reviewer")
+      return
+    }
+    setBulkAssigning(true)
+    try {
+      const result = await documentService.assignAllPendingDocuments(reviewerId)
+      await load()
+      toast.success("Pending documents assigned", {
+        description: result.assigned_documents
+          ? `${result.assigned_documents} document${result.assigned_documents === 1 ? "" : "s"} assigned. The reviewer can refresh their governance workspace now.`
+          : "Every pending document already has a reviewer assignment.",
+      })
+    } catch (caught) {
+      toast.error("Bulk assignment failed", {
+        description: caught instanceof Error ? caught.message : "The backend rejected the assignment.",
+      })
+    } finally {
+      setBulkAssigning(false)
+    }
+  }
+
   const remove = async (documentId: string) => {
     setBusyDocument(documentId)
     try {
@@ -197,9 +226,13 @@ export function ReviewerAssignmentPanel() {
       </section>
 
       <section>
-        <div className="flex flex-col gap-3 border-b border-slate-200 p-5 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex flex-col gap-3 border-b border-slate-200 p-5 xl:flex-row xl:items-center xl:justify-between">
           <div><div className="flex items-center gap-2"><FileCheck2 className="size-4 text-violet-700" /><h3 className="text-xs font-bold text-slate-900">Step 2 · Assign pending documents</h3></div><p className="mt-1 text-[10px] text-slate-500">Only active HR Reviewers appear in the assignment selector.</p></div>
-          <div className="text-right"><p className="font-mono text-[8px] uppercase text-slate-400">Documents assigned</p><p className="text-sm font-bold text-slate-900">{assignedCount} / {overview?.documents.length ?? 0}</p></div>
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
+            <label><span className="mb-1 block font-mono text-[8px] font-bold uppercase text-slate-400">Quick assignment reviewer</span><select aria-label="Reviewer for all unassigned pending documents" value={bulkReviewerId} onChange={(event) => setBulkReviewerId(event.target.value)} disabled={!overview?.reviewers.length || bulkAssigning} className="h-9 min-w-60 border border-slate-200 bg-white px-3 text-[10px] font-semibold text-slate-700 outline-none focus:border-violet-500"><option value="">Select HR Reviewer</option>{overview?.reviewers.map((reviewer) => <option key={reviewer.user_id} value={reviewer.user_id}>{reviewer.email}</option>)}</select></label>
+            <Button size="sm" disabled={!bulkReviewerId || bulkAssigning} onClick={() => void assignAllPending()} className="bg-violet-600 text-white hover:bg-violet-700">{bulkAssigning ? <LoaderCircle className="animate-spin" /> : <ShieldPlus />}Assign all unassigned</Button>
+            <div className="text-right"><p className="font-mono text-[8px] uppercase text-slate-400">Documents assigned</p><p className="text-sm font-bold text-slate-900">{assignedCount} / {overview?.documents.length ?? 0}</p></div>
+          </div>
         </div>
 
         {overview && !overview.reviewers.length && <div className="border-b border-amber-200 bg-amber-50 p-5"><div className="flex gap-3"><ShieldCheck className="mt-0.5 size-4 shrink-0 text-amber-700" /><div><p className="text-xs font-bold text-amber-950">No active HR Reviewer account</p><p className="mt-1 text-[10px] leading-5 text-amber-800">Grant reviewer access in Step 1. The account must sign in again after authorization.</p></div></div></div>}
