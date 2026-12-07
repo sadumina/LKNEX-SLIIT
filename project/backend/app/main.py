@@ -10,13 +10,18 @@ from app.api.routes.auth import router as auth_router
 from app.api.routes.chat import router as chat_router
 from app.api.routes.verify import router as verify_router
 from app.api.routes.reviews import router as reviews_router
+from app.api.routes.document_extractions import router as document_extractions_router
+from app.document_extraction.service import init_extraction_db
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     conn = db.connect()
-    db.init_db(conn)
-    conn.close()
+    try:
+        db.init_db(conn)
+        init_extraction_db(conn)
+    finally:
+        conn.close()
     yield
 
 
@@ -64,3 +69,4 @@ app.include_router(audit_router)
 app.include_router(auth_router)
 app.include_router(chat_router)
 app.include_router(reviews_router)
+app.include_router(document_extractions_router)
