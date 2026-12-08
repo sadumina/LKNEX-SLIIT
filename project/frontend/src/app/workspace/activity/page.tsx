@@ -1,3 +1,3 @@
 import { AppShell } from "@/components/app-shell"
 import { RunsView } from "@/components/runs-view"
-export default function ActivityPage() { return <AppShell><div className="mb-8"><h1 className="text-3xl font-bold">My activity</h1><p className="mt-2 text-slate-500">Your verified questions and policy decisions.</p></div><RunsView /></AppShell> }
+export default function ActivityPage() { return <AppShell><div className="mx-auto max-w-[1500px]"><header className="mb-5 border-b border-slate-200 pb-5"><p className="font-mono text-[10px] font-bold uppercase tracking-[0.14em] text-violet-700">Employee audit trail</p><h1 className="mt-2 text-2xl font-bold tracking-[-0.04em] text-slate-950 sm:text-3xl">My activity</h1><p className="mt-2 text-sm leading-6 text-slate-500">Your verified questions, policy decisions, and execution history.</p></header><RunsView /></div></AppShell> }
