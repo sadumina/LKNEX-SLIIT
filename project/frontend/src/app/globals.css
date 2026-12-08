@@ -137,6 +137,142 @@
     }
   }
 
+  @media (max-width: 1279px) {
+    .review-workspace[data-mobile-detail="true"] .review-master-detail-grid > section:first-child,
+    .review-workspace[data-mobile-detail="false"] .review-master-detail-grid > section:last-child {
+      display: none;
+    }
+  }
+
+  @media (max-width: 639px) {
+    .review-workspace .review-master-detail-grid > section:last-child > header,
+    .review-workspace .review-master-detail-grid > section:last-child > div {
+      padding: 1rem;
+    }
+
+    .review-workspace .review-master-detail-grid details > summary {
+      flex-wrap: wrap;
+      padding: 0.875rem;
+    }
+
+    table.min-w-\[850px\] {
+      display: block;
+      min-width: 0;
+    }
+
+    table.min-w-\[850px\] thead {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip: rect(0 0 0 0);
+      white-space: nowrap;
+      clip-path: inset(50%);
+    }
+
+    table.min-w-\[850px\] tbody {
+      display: grid;
+      gap: 0.75rem;
+      padding: 0.75rem;
+    }
+
+    table.min-w-\[850px\] tbody tr {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+      gap: 0;
+      border: 1px solid rgb(226 232 240);
+      background: white;
+    }
+
+    table.min-w-\[850px\] tbody td {
+      display: flex;
+      min-width: 0;
+      flex-direction: column;
+      gap: 0.35rem;
+      padding: 0.75rem;
+    }
+
+    table.min-w-\[850px\] tbody td::before {
+      color: rgb(148 163 184);
+      font-family: var(--font-mono);
+      font-size: 0.55rem;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+    }
+
+    table.min-w-\[850px\] tbody td:nth-child(1)::before { content: "Run ID"; }
+    table.min-w-\[850px\] tbody td:nth-child(2)::before { content: "Received"; }
+    table.min-w-\[850px\] tbody td:nth-child(3)::before { content: "Request"; }
+    table.min-w-\[850px\] tbody td:nth-child(4)::before { content: "Stage"; }
+    table.min-w-\[850px\] tbody td:nth-child(5)::before { content: "Decision"; }
+    table.min-w-\[850px\] tbody td:nth-child(6)::before { content: "Risk"; }
+    table.min-w-\[850px\] tbody td:nth-child(7)::before { content: "Latency"; }
+
+    table.min-w-\[850px\] tbody td:nth-child(3),
+    table.min-w-\[850px\] tbody td[colspan] {
+      grid-column: 1 / -1;
+    }
+
+    table.min-w-\[850px\] tbody td[colspan]::before {
+      content: none;
+    }
+
+    table.min-w-\[920px\] {
+      display: block;
+      min-width: 0;
+    }
+
+    table.min-w-\[920px\] thead {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip: rect(0 0 0 0);
+      white-space: nowrap;
+      clip-path: inset(50%);
+    }
+
+    table.min-w-\[920px\] tbody {
+      display: grid;
+      gap: 0.75rem;
+      padding: 0.75rem;
+    }
+
+    table.min-w-\[920px\] tbody tr {
+      display: block;
+      border: 1px solid rgb(226 232 240);
+      background: white;
+    }
+
+    table.min-w-\[920px\] tbody td {
+      display: block;
+      padding: 0.75rem;
+    }
+
+    table.min-w-\[920px\] tbody td::before {
+      display: block;
+      margin-bottom: 0.35rem;
+      color: rgb(148 163 184);
+      font-family: var(--font-mono);
+      font-size: 0.55rem;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+    }
+
+    table.min-w-\[920px\] tbody td:nth-child(1)::before { content: "Pending document"; }
+    table.min-w-\[920px\] tbody td:nth-child(2)::before { content: "Version"; }
+    table.min-w-\[920px\] tbody td:nth-child(3)::before { content: "Extraction"; }
+    table.min-w-\[920px\] tbody td:nth-child(4)::before { content: "Assigned reviewer"; }
+    table.min-w-\[920px\] tbody td:nth-child(5)::before { content: "Controls"; }
+
+    table.min-w-\[920px\] select {
+      width: 100%;
+      min-width: 0;
+    }
+  }
+
   .form-control {
     width: 100%;
     height: 2.5rem;
