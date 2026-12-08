@@ -911,10 +911,13 @@ def test_admin_can_assign_one_active_hr_reviewer_from_overview(vault):
         assert refreshed["documents"][0]["reviewer_email"] == HR.email
 
 
-def test_admin_can_bulk_assign_unassigned_pending_documents(vault):
+def test_admin_can_bulk_assign_and_reassign_pending_documents(vault):
     _, connection, _, _ = vault
     db.set_hr_reviewer_assignment(
         connection, email=HR.email, actor="synthetic-admin"
+    )
+    db.set_hr_reviewer_assignment(
+        connection, email=OTHER_HR.email, actor="synthetic-admin"
     )
     headers = _create_sessions(connection, (HR, OTHER_HR, ADMIN))
     app = _api(vault)
@@ -942,6 +945,8 @@ def test_admin_can_bulk_assign_unassigned_pending_documents(vault):
         assert assigned.json() == {
             "reviewer_user_id": HR.id,
             "assigned_documents": 2,
+            "reassigned_documents": 0,
+            "unchanged_documents": 0,
         }
 
         queue = client.get(
@@ -956,7 +961,30 @@ def test_admin_can_bulk_assign_unassigned_pending_documents(vault):
             headers=headers[ADMIN.id],
         )
         assert repeated.status_code == 200
-        assert repeated.json()["assigned_documents"] == 0
+        assert repeated.json() == {
+            "reviewer_user_id": HR.id,
+            "assigned_documents": 0,
+            "reassigned_documents": 0,
+            "unchanged_documents": 2,
+        }
+
+        reassigned = client.post(
+            f"/api/documents/reviewer-assignments/{OTHER_HR.id}/pending",
+            headers=headers[ADMIN.id],
+        )
+        assert reassigned.status_code == 200, reassigned.text
+        assert reassigned.json() == {
+            "reviewer_user_id": OTHER_HR.id,
+            "assigned_documents": 0,
+            "reassigned_documents": 2,
+            "unchanged_documents": 0,
+        }
+        assert client.get(
+            "/api/documents/review-queue", headers=headers[HR.id]
+        ).json()["items"] == []
+        assert len(client.get(
+            "/api/documents/review-queue", headers=headers[OTHER_HR.id]
+        ).json()["items"]) == 2
 
 
 def test_assigned_hr_reviewer_role_and_detail_scope(vault):

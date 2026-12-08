@@ -172,6 +172,8 @@ class ReviewerAssignmentOverviewResponse(BaseModel):
 class BulkReviewerAssignmentResponse(BaseModel):
     reviewer_user_id: int
     assigned_documents: int
+    reassigned_documents: int = 0
+    unchanged_documents: int = 0
 
 
 class AmendmentChangeResponse(BaseModel):

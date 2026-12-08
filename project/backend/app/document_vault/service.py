@@ -887,15 +887,22 @@ class DocumentVaultService:
             ],
         )
 
-    def assign_unassigned_pending_documents(
+    def assign_pending_documents(
         self, account: RegisteredUser, reviewer_user_id: int
     ) -> BulkReviewerAssignmentResponse:
-        """Assign every currently unassigned pending version to one active reviewer."""
+        """Assign every pending version to one active reviewer.
+
+        Existing assignments to another reviewer are replaced deliberately so the
+        administrator's selected reviewer becomes the authoritative queue owner.
+        """
         self._require_roles(account, "admin")
         if db.current_account_role(self.connection, reviewer_user_id) != "hr_reviewer":
             raise VaultUnprocessable("active_hr_reviewer_required")
 
         now = db.utc_now()
+        assigned_documents = 0
+        reassigned_documents = 0
+        unchanged_documents = 0
         with self.connection:
             self.connection.execute("BEGIN IMMEDIATE")
             pending = self.connection.execute(
@@ -903,14 +910,37 @@ class DocumentVaultService:
                    FROM documents d
                    JOIN document_versions v ON v.document_id = d.document_id
                    WHERE v.business_status = 'PENDING_REVIEW'
-                     AND NOT EXISTS (
-                         SELECT 1 FROM document_reviewer_grants g
-                         WHERE g.document_id = d.document_id
-                           AND (g.version_id IS NULL OR g.version_id = v.version_id)
-                     )
                    ORDER BY v.updated_at"""
             ).fetchall()
             for row in pending:
+                current = self.connection.execute(
+                    """SELECT reviewer_user_id, can_review_extraction,
+                              can_approve_business
+                         FROM document_reviewer_grants
+                        WHERE document_id = ?
+                          AND (version_id IS NULL OR version_id = ?)
+                        ORDER BY grant_id""",
+                    (row["document_id"], row["version_id"]),
+                ).fetchall()
+                already_assigned = (
+                    len(current) == 1
+                    and current[0]["reviewer_user_id"] == reviewer_user_id
+                    and current[0]["can_review_extraction"] == 1
+                    and current[0]["can_approve_business"] == 1
+                )
+                if already_assigned:
+                    unchanged_documents += 1
+                    continue
+
+                previous_reviewer_ids = sorted(
+                    {grant["reviewer_user_id"] for grant in current}
+                )
+                self.connection.execute(
+                    """DELETE FROM document_reviewer_grants
+                        WHERE document_id = ?
+                          AND (version_id IS NULL OR version_id = ?)""",
+                    (row["document_id"], row["version_id"]),
+                )
                 self.connection.execute(
                     """INSERT INTO document_reviewer_grants
                        (document_id, version_id, reviewer_user_id,
@@ -922,17 +952,28 @@ class DocumentVaultService:
                         account.id, now,
                     ),
                 )
+                event_type = "reviewer_reassigned" if current else "reviewer_assigned"
+                if current:
+                    reassigned_documents += 1
+                else:
+                    assigned_documents += 1
                 self._audit(
                     self.connection,
                     row["document_id"],
                     row["version_id"],
                     account.id,
-                    "reviewer_assigned",
-                    {"reviewer_user_id": reviewer_user_id, "scope": "pending_bulk"},
+                    event_type,
+                    {
+                        "reviewer_user_id": reviewer_user_id,
+                        "previous_reviewer_user_ids": previous_reviewer_ids,
+                        "scope": "pending_bulk",
+                    },
                 )
         return BulkReviewerAssignmentResponse(
             reviewer_user_id=reviewer_user_id,
-            assigned_documents=len(pending),
+            assigned_documents=assigned_documents,
+            reassigned_documents=reassigned_documents,
+            unchanged_documents=unchanged_documents,
         )
 
     def replace_reviewers(

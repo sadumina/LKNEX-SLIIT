@@ -205,7 +205,12 @@ export const documentService = {
   },
 
   assignAllPendingDocuments(reviewerUserId: number) {
-    return api<{ reviewer_user_id: number; assigned_documents: number }>(
+    return api<{
+      reviewer_user_id: number
+      assigned_documents: number
+      reassigned_documents: number
+      unchanged_documents: number
+    }>(
       `/api/documents/reviewer-assignments/${reviewerUserId}/pending`,
       { method: "POST" },
     )
@@ -262,14 +267,15 @@ export const documentService = {
           documents.set(documentId, await getVaultDocument(documentId))
         }),
     )
-    const assignedVersions = new Set(queue.items.map((version) => version.version_id))
+    const queueByVersion = new Map(
+      queue.items.map((version) => [version.version_id, version]),
+    )
     return [...documents.values()].map((document) => {
       const mapped = mapDocument(document)
-      const assigned = document.versions.find(
-        (version) =>
-          version.business_status === "PENDING_REVIEW" &&
-          assignedVersions.has(version.version_id),
-      )
+      const assigned = document.versions
+        .filter((version) => version.business_status === "PENDING_REVIEW")
+        .map((version) => queueByVersion.get(version.version_id))
+        .find((version) => version !== undefined)
       return {
         ...mapped,
         canReview: assigned?.can_review_extraction === true,

@@ -121,7 +121,7 @@ def assign_pending_documents(
     reviewer_user_id: Annotated[int, PathParam(gt=0)],
 ) -> BulkReviewerAssignmentResponse:
     return _execute(
-        service.assign_unassigned_pending_documents, account, reviewer_user_id
+        service.assign_pending_documents, account, reviewer_user_id
     )
 
 
